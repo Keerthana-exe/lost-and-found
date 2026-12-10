@@ -1488,20 +1488,46 @@ function locationStep(S, what) {
 }
 const composeDetails = S => [S.floor && `Floor/area: ${S.floor}`, S.location_details].filter(Boolean).join("\n") || null;
 const nz = v => (v && String(v).trim() ? String(v).trim() : null);
+const validPhone = v => /^[+\d][\d\s().-]{5,24}$/.test(String(v || "").trim());
+async function loadSavedPhone() {
+  if (!sb || !app.user) return "";
+  const { data } = await sb.from("profiles").select("phone").eq("id", app.user.id).maybeSingle();
+  return data?.phone || "";
+}
+async function saveSavedPhone(phone) {
+  const clean = String(phone || "").trim();
+  if (!sb || !app.user || !clean) return;
+  const { error } = await sb.from("profiles").update({ phone: clean }).eq("id", app.user.id);
+  if (error) console.warn("Could not save profile phone:", error.message);
+}
+function contactCardHTML(heading, email, phone) {
+  return `<div class="card" style="background:var(--surface-2);margin:14px 0;padding:14px">
+    <div class="label" style="margin-bottom:8px">${esc(heading)}</div>
+    <div class="small">Email: ${email ? `<a href="mailto:${esc(email)}"><b>${esc(email)}</b></a>` : `<span class="muted">Not available</span>`}</div>
+    <div class="small" style="margin-top:4px">Phone: ${phone ? `<a href="tel:${esc(phone)}"><b>${esc(phone)}</b></a>` : `<span class="muted">Not provided</span>`}</div>
+  </div>`;
+}
 
 /* =====================================================================
    MODULE: lost report flow
    ===================================================================== */
 function LostFlow(root) {
   if (!CONFIGURED) { root.innerHTML = `<div class="narrow">${notConfiguredNotice()}</div>`; return; }
-  const S = { category: "", item_name: "", brand: "", model: "", colour: "", description: "", distinctive_features: "",
+  const S = { category: "", item_name: "", phone: "", brand: "", model: "", colour: "", description: "", distinctive_features: "",
     photos: [], invoice: [], warranty: [], loc: { lat: null, lng: null, confirmed: false }, location_name: "", floor: "", location_details: "", date_lost: today(), time_lost: "" };
+  loadSavedPhone().then(p => {
+    if (!p || S.phone) return;
+    S.phone = p;
+    const inp = $("[name=phone]", root);
+    if (inp && !inp.value) inp.value = p;
+  });
 
   const steps = [
     { name: "Item",
       render(el) {
         el.innerHTML = `<h3 class="step-q">What's missing?</h3><p class="step-sub">Choose a category and name the item.</p>${CAT_FIELD}
           <div class="field"><label>Item name</label><input name="item_name" maxlength="120" placeholder="e.g. Wireless headphones" required></div>
+          <div class="field"><label>Phone number <span class="hint">(kept private; shared only if ownership is verified)</span></label><input type="tel" name="phone" inputmode="tel" autocomplete="tel" maxlength="25" placeholder="e.g. +91 98765 43210" required></div>
           <div class="details-group">
             <div class="grid-2"><div class="field"><label>Brand <span class="hint">(optional)</span></label><input name="brand" maxlength="80"></div>
             <div class="field"><label>Model <span class="hint">(optional)</span></label><input name="model" maxlength="80"></div></div>
@@ -1514,6 +1540,7 @@ function LostFlow(root) {
       validate(wz) {
         if (!S.category) { $("[data-cats]", wz)?.classList.add("is-invalid"); return "Choose a category."; }
         if (!S.item_name.trim()) { showFieldError($("[name=item_name]", wz), "Enter an item name."); return "Enter an item name."; }
+        if (!validPhone(S.phone)) { showFieldError($("[name=phone]", wz), "Enter a valid phone number."); return "Enter a valid phone number."; }
         return null;
       } },
     { name: "Photos",
@@ -1543,7 +1570,7 @@ function LostFlow(root) {
     { name: "Review",
       render(el, jump) {
         el.innerHTML = `<h3 class="step-q">Review</h3><p class="step-sub">Check details before submitting.</p>` + summaryHTML([
-          { title: "Item", step: 0, rows: [["Category", CATEGORIES[S.category]], ["Item", S.item_name], ["Brand", S.brand], ["Model", S.model], ["Colour", S.colour], ["Description", S.description], ["Marks", S.distinctive_features]] },
+          { title: "Item", step: 0, rows: [["Category", CATEGORIES[S.category]], ["Item", S.item_name], ["Phone", S.phone], ["Brand", S.brand], ["Model", S.model], ["Colour", S.colour], ["Description", S.description], ["Marks", S.distinctive_features]] },
           { title: "Evidence", step: 1, rows: [["Photos", S.photos.length ? html(`<div class="review-photos">${S.photos.map(p => `<img src="${p.url}" alt="">`).join("")}</div>`) : "None"],
             ["Invoice", S.invoice.length ? S.invoice[0].name : "None"], ["Warranty", S.warranty.length ? S.warranty[0].name : "None"]] },
           { title: "Location", step: 2, rows: [["Place", S.location_name], ["Floor", S.floor], ["Pin", `${S.loc.lat?.toFixed(5)}, ${S.loc.lng?.toFixed(5)}`], ["Notes", S.location_details]] },
@@ -1565,6 +1592,7 @@ function LostFlow(root) {
       latitude: S.loc.lat, longitude: S.loc.lng, location_name: nz(S.location_name), location_details: composeDetails(S),
       date_lost: S.date_lost, time_lost: S.time_lost || null }).select("id").single();
     if (error) { console.error(error); throw new Error(friendlyDbError(error)); }
+    await saveSavedPhone(S.phone);
     sessionStorage.setItem("lf_cat_" + data.id, S.category);
     toast("Report submitted.", "ok");
     go(`#/processing/lost/${data.id}`);
@@ -1577,8 +1605,14 @@ route(/^\/lost$/, LostFlow, true);
    ===================================================================== */
 function FoundFlow(root) {
   if (!CONFIGURED) { root.innerHTML = `<div class="narrow">${notConfiguredNotice()}</div>`; return; }
-  const S = { photos: [], uploaded: [], uploadKey: "", analysis: null, state: "idle", msg: "", category: "", item_name: "", brand: "", model: "", colour: "",
+  const S = { photos: [], uploaded: [], uploadKey: "", analysis: null, state: "idle", msg: "", category: "", item_name: "", phone: "", brand: "", model: "", colour: "",
     description: "", distinctive_features: "", private_details: "", extra: "", loc: { lat: null, lng: null, confirmed: false }, location_name: "", floor: "", location_details: "", date_found: today(), time_found: "" };
+  loadSavedPhone().then(p => {
+    if (!p || S.phone) return;
+    S.phone = p;
+    const inp = $("[name=phone]", root);
+    if (inp && !inp.value) inp.value = p;
+  });
   const folder = uid().slice(0, 8);
   const photoKey = () => S.photos.map(p => p.name + p.blob.size).join("|");
 
@@ -1628,6 +1662,7 @@ function FoundFlow(root) {
           <div style="margin-top:14px"><button type="button" class="btn ${showForm ? "" : "btn-primary"}" id="an" ${S.photos.length && S.state !== "running" ? "" : "disabled"}>${S.state === "running" ? '<span class="spinner"></span> Reading photos…' : showForm ? "Read photos again" : "Upload & read photos"}</button></div>
           ${showForm ? `<div class="details-group">${S.analysis ? aiBox(S.analysis) : ""}${CAT_FIELD}
             <div class="field"><label>Item name</label><input name="item_name" maxlength="120" required></div>
+            <div class="field"><label>Phone number <span class="hint">(kept private; shared only if ownership is verified)</span></label><input type="tel" name="phone" inputmode="tel" autocomplete="tel" maxlength="25" placeholder="e.g. +91 98765 43210" required></div>
             <div class="grid-2"><div class="field"><label>Brand <span class="hint">(optional)</span></label><input name="brand" maxlength="80"></div><div class="field"><label>Model <span class="hint">(optional)</span></label><input name="model" maxlength="80"></div></div>
             <div class="field"><label>Colour</label><input name="colour" maxlength="60"></div>
             <div class="field"><label>Description</label><textarea name="description" maxlength="1500"></textarea></div>
@@ -1643,6 +1678,7 @@ function FoundFlow(root) {
         if (!S.uploaded.length || S.uploadKey !== photoKey()) return "Upload and read your photos first.";
         if (!S.category) { $("[data-cats]", wz)?.classList.add("is-invalid"); return "Choose a category."; }
         if (!S.item_name.trim()) { showFieldError($("[name=item_name]", wz), "Enter an item name."); return "Enter an item name."; }
+        if (!validPhone(S.phone)) { showFieldError($("[name=phone]", wz), "Enter a valid phone number."); return "Enter a valid phone number."; }
         return null;
       } },
     locationStep(S, "find"),
@@ -1663,7 +1699,7 @@ function FoundFlow(root) {
     { name: "Review",
       render(el, jump) {
         el.innerHTML = `<h3 class="step-q">Review</h3><p class="step-sub">Saved privately. Only a limited summary is shared on a match.</p>` + summaryHTML([
-          { title: "Item", step: 0, rows: [["Photos", html(`<div class="review-photos">${S.photos.map(p => `<img src="${p.url}" alt="">`).join("")}</div>`)], ["Category", CATEGORIES[S.category]], ["Item", S.item_name], ["Brand", S.brand], ["Model", S.model], ["Colour", S.colour], ["Description", S.description], ["Marks", S.distinctive_features], ["Private", S.private_details ? "Added" : ""]] },
+          { title: "Item", step: 0, rows: [["Photos", html(`<div class="review-photos">${S.photos.map(p => `<img src="${p.url}" alt="">`).join("")}</div>`)], ["Category", CATEGORIES[S.category]], ["Item", S.item_name], ["Phone", S.phone], ["Brand", S.brand], ["Model", S.model], ["Colour", S.colour], ["Description", S.description], ["Marks", S.distinctive_features], ["Private", S.private_details ? "Added" : ""]] },
           { title: "Location", step: 1, rows: [["Place", S.location_name], ["Floor", S.floor], ["Pin", `${S.loc.lat?.toFixed(5)}, ${S.loc.lng?.toFixed(5)}`], ["Notes", S.location_details]] },
           { title: "Time", step: 2, rows: [["Date", fmtDate(S.date_found)], ["Time", S.time_found || "Not specified"], ["Note", S.extra]] }]);
         $$("[data-goto]", el).forEach(b => b.addEventListener("click", () => jump(+b.dataset.goto)));
@@ -1676,6 +1712,7 @@ function FoundFlow(root) {
       private_images: S.uploaded, latitude: S.loc.lat, longitude: S.loc.lng, location_name: nz(S.location_name), location_details: composeDetails(S),
       date_found: S.date_found, time_found: S.time_found || null }).select("id").single();
     if (error) { console.error(error); throw new Error(friendlyDbError(error)); }
+    await saveSavedPhone(S.phone);
     sessionStorage.setItem("lf_cat_" + data.id, S.category);
     toast("Report submitted.", "ok");
     go(`#/processing/found/${data.id}`);
@@ -1939,6 +1976,7 @@ async function MatchView(root, [mid]) {
   const type = role === "claimant" ? "lost" : "found", myReportId = role === "claimant" ? m.lost_report_id : m.found_report_id;
   const found = role === "finder" ? (await sb.from("found_reports").select("item_name,private_details,distinctive_features,brand,model,report_code").eq("id", m.found_report_id).single()).data : null;
   const { data: v } = await sb.from("verification").select("*").eq("match_id", m.id).maybeSingle();
+  const myPhone = await loadSavedPhone();
   const s = (role === "claimant" ? m.found_summary : m.lost_summary) || {};
   const myConfirmed = role === "claimant" ? m.lost_confirmed : m.found_confirmed, theirConfirmed = role === "claimant" ? m.found_confirmed : m.lost_confirmed;
   const cls = m.classification || "weak";
@@ -1959,17 +1997,25 @@ async function MatchView(root, [mid]) {
   };
 
   let verifyHTML = "";
-  if (m.status === "recovered") verifyHTML = noticeHTML("ok", `<b>Recovered.</b> Both parties confirmed the handover.`);
-  else if (role === "claimant") {
+  const contactShared = v?.verification_status === "verified" || m.status === "recovered";
+  const peerContactBox = role === "claimant"
+    ? contactCardHTML("Finder contact details", v?.finder_contact, v?.finder_phone)
+    : contactCardHTML("Claimant contact details", v?.claimant_contact, v?.claimant_phone);
+
+  if (m.status === "recovered") {
+    verifyHTML = `${noticeHTML("ok", `<b>Recovered.</b> Both parties confirmed the handover.`)}
+      ${v ? peerContactBox : ""}`;
+  } else if (role === "claimant") {
     if (!v) verifyHTML = `<h3>Verify ownership</h3><p class="muted small">Answer a few private questions so the finder can confirm it's yours.</p><button class="btn btn-primary" id="sv">Start verification</button>`;
     else if (v.verification_status === "questions_issued") verifyHTML = `<h3>Answer verification questions</h3><p class="muted small">Answer from memory. Skip anything you're unsure of.</p>
       <form id="ans" novalidate>${v.questions.map(q => `<div class="q"><div class="qt">${esc(q.text)}</div><textarea data-q="${esc(q.id)}" maxlength="500"></textarea></div>`).join("")}
+      <div class="field"><label>Your phone number <span class="hint">(shared with the finder only if ownership is verified)</span></label><input type="tel" id="cphone" inputmode="tel" autocomplete="tel" maxlength="25" value="${esc(myPhone)}" placeholder="e.g. +91 98765 43210" required></div>
       <button class="btn btn-primary">Send answers</button></form>`;
     else if (v.verification_status === "answers_submitted") verifyHTML = noticeHTML("", `Answers sent. Waiting for the finder's review.`);
     else if (v.verification_status === "rejected") verifyHTML = noticeHTML("bad", `<b>Ownership not confirmed.</b>${v.finder_note ? `<br>${esc(v.finder_note)}` : ""}`);
     else if (v.verification_status === "verified") verifyHTML = `${noticeHTML("ok", `<b>Ownership verified.</b>`)}
       ${v.finder_note ? `<h3>Note from finder</h3><div class="answer">${esc(v.finder_note)}</div>` : ""}
-      ${v.finder_contact ? `<p class="small">Finder's email: <b>${esc(v.finder_contact)}</b></p>` : `<p class="small muted">Use the note above to coordinate handover.</p>`}
+      ${peerContactBox}
       ${myConfirmed ? noticeHTML("", `You confirmed recovery.${theirConfirmed ? "" : " Waiting for finder."}`) : `<button class="btn btn-primary" id="rc">Confirm I got it back</button>`}`;
   } else {
     if (!v) verifyHTML = noticeHTML("", `No verification requests yet. You'll be notified by email if someone claims this item.`);
@@ -1977,11 +2023,13 @@ async function MatchView(root, [mid]) {
     else if (v.verification_status === "answers_submitted") verifyHTML = `<h3>Review claim</h3><p class="muted small">Compare their answers with your private notes.</p>
       ${v.questions.map(q => `<div class="q"><div class="qt">${esc(q.text)}</div><div class="answer">${esc(v.claimant_answers?.[q.id] || "— no answer —")}</div></div>`).join("")}
       <div class="card" style="background:var(--surface-2);margin-bottom:16px;padding:14px"><div class="label">Your private notes</div><div class="small">${esc(found?.private_details || "—")}${found?.distinctive_features ? `<br>${esc(found.distinctive_features)}` : ""}</div></div>
+      <div class="field"><label>Your phone number <span class="hint">(shared with the claimant upon approval)</span></label><input type="tel" id="fphone" inputmode="tel" autocomplete="tel" maxlength="25" value="${esc(myPhone)}" placeholder="e.g. +91 98765 43210" required></div>
       <div class="field"><label>Handover note <span class="hint">(optional)</span></label><textarea id="note" maxlength="400" placeholder="Where or when to meet…"></textarea></div>
-      <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:.9rem"><input type="checkbox" id="share" style="width:auto;min-height:0;margin-top:4px"> Share my email (${esc(app.user.email)}) if approved</label>
+      ${noticeHTML("info", `Approving ownership will share your email (<b>${esc(app.user.email)}</b>) and phone number with the claimant, and display theirs here to coordinate handover.`)}
       <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap"><button class="btn btn-primary" id="ap">Approve ownership</button><button class="btn btn-danger" id="rj">Decline</button></div>`;
     else if (v.verification_status === "rejected") verifyHTML = noticeHTML("", `You declined this claim.`);
     else if (v.verification_status === "verified") verifyHTML = `${noticeHTML("ok", `<b>Claim approved.</b>`)}
+      ${peerContactBox}
       ${myConfirmed ? noticeHTML("", `Handover confirmed.${theirConfirmed ? "" : " Waiting for owner."}`) : `<button class="btn btn-primary" id="rc">Confirm handover</button>`}`;
   }
 
@@ -2002,7 +2050,7 @@ async function MatchView(root, [mid]) {
       <ul style="margin:0 0 10px;padding-left:18px;font-size:.92rem;color:var(--ink-2)">${(m.reasons || []).map(r => `<li>${esc(r)}</li>`).join("")}</ul>
       ${m.ai_explanation ? `<p class="small muted">${esc(m.ai_explanation)}</p>` : ""}
       ${m.ai_pending ? noticeHTML("warn", `AI check pending — score is based on basic attributes.`) : ""}
-      <p class="small muted" style="margin:0">Photos, serials, exact location, and emails stay private.</p>
+      <p class="small muted" style="margin:0">${contactShared ? "Email and phone details are shared only between verified parties for handover. Photos, serials, and exact map pins stay private." : "Photos, serials, exact location, and contact details stay private until ownership is verified."}</p>
     </div>
     <div class="glass" style="margin-top:16px;padding:clamp(18px,3vw,26px)">${verifyHTML}</div></div>`;
 
@@ -2014,9 +2062,22 @@ async function MatchView(root, [mid]) {
       showFieldError($("[data-q]", root), "Answer at least one question.");
       return toast("Answer at least one question.", "bad");
     }
-    act($("#ans button"), "Sending…", { action: "submit_answers", answers }, "Answers sent.");
+    const phone = $("#cphone", root)?.value.trim() || "";
+    if (!validPhone(phone)) {
+      showFieldError($("#cphone", root), "Enter a valid phone number.");
+      return toast("Enter a valid phone number.", "bad");
+    }
+    act($("#ans button"), "Sending…", { action: "submit_answers", answers, phone }, "Answers sent.");
   });
-  $("#ap")?.addEventListener("click", e => act(e.currentTarget, "Saving…", { action: "review_claim", decision: "approve", note: $("#note").value, share_contact: $("#share").checked }, "Claim approved."));
+  $("#ap")?.addEventListener("click", e => {
+    clearFieldErrors(root);
+    const phone = $("#fphone", root)?.value.trim() || "";
+    if (!validPhone(phone)) {
+      showFieldError($("#fphone", root), "Enter a valid phone number.");
+      return toast("Enter a valid phone number.", "bad");
+    }
+    act(e.currentTarget, "Saving…", { action: "review_claim", decision: "approve", note: $("#note").value, phone }, "Claim approved.");
+  });
   $("#rj")?.addEventListener("click", async e => {
     const btn = e.currentTarget;
     if (await confirmModal({ title: "Decline this claim?", message: "The claimant will be notified that ownership wasn't confirmed.", confirmLabel: "Decline", danger: true })) {

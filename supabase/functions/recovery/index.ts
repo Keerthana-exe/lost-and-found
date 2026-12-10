@@ -30,6 +30,11 @@ async function loadMatch(adm: any, matchId: unknown) {
   return { m, lost, found };
 }
 const clean = (s: unknown, n: number) => (typeof s === "string" ? s.trim().slice(0, n) : "");
+const cleanPhone = (s: unknown) => {
+  const v = clean(s, 25);
+  if (!v) return "";
+  return /^[+\d][\d\s().-]{5,24}$/.test(v) ? v : null;
+};
 
 handle(async (req) => {
   const user = await requireUser(req);
@@ -112,6 +117,21 @@ handle(async (req) => {
       const answers: Record<string, string> = {};
       for (const q of v.questions) { const a = clean(body.answers?.[q.id], 500); if (a) answers[q.id] = a; }
       if (!Object.keys(answers).length) throw new HttpError(400, "empty", "Please answer at least one question.");
+
+      let claimantPhone = "";
+      if (body.phone !== undefined && String(body.phone).trim() !== "") {
+        const parsedPhone = cleanPhone(body.phone);
+        if (parsedPhone === null) throw new HttpError(400, "invalid_phone", "Please enter a valid phone number.");
+        claimantPhone = parsedPhone;
+        await adm.from("profiles").update({ phone: claimantPhone }).eq("id", user.id);
+      } else {
+        const { data: cp } = await adm.from("profiles").select("phone").eq("id", user.id).maybeSingle();
+        claimantPhone = cp?.phone ?? "";
+      }
+      if (!claimantPhone) {
+        throw new HttpError(400, "missing_phone", "Please enter your phone number so contact details can be shared once verified.");
+      }
+
       const { error: upErr } = await adm.from("verification").update({
         claimant_answers: answers,
         verification_status: "answers_submitted",
@@ -143,14 +163,41 @@ handle(async (req) => {
       if (!v || v.verification_status !== "answers_submitted") throw new HttpError(409, "bad_state", "There is nothing to review.");
       const approve = body.decision === "approve";
       if (!approve && body.decision !== "reject") throw new HttpError(400, "bad_request", "Invalid decision.");
-      let contact: string | null = null;
-      if (approve && body.share_contact === true) {
-        const { data: fp } = await adm.from("profiles").select("email").eq("id", found.user_id).single();
-        contact = fp?.email ?? null;
+
+      let finderContact: string | null = null;
+      let finderPhone: string | null = null;
+      let claimantContact: string | null = null;
+      let claimantPhone: string | null = null;
+
+      if (approve) {
+        if (body.phone !== undefined && String(body.phone).trim() !== "") {
+          const parsedPhone = cleanPhone(body.phone);
+          if (parsedPhone === null) throw new HttpError(400, "invalid_phone", "Please enter a valid phone number.");
+          finderPhone = parsedPhone;
+          await adm.from("profiles").update({ phone: finderPhone }).eq("id", found.user_id);
+        }
+        const [{ data: fp }, { data: cp }] = await Promise.all([
+          adm.from("profiles").select("email,phone").eq("id", found.user_id).single(),
+          adm.from("profiles").select("email,phone").eq("id", lost.user_id).single(),
+        ]);
+        finderContact = fp?.email ?? null;
+        finderPhone = finderPhone || fp?.phone || null;
+        claimantContact = cp?.email ?? null;
+        claimantPhone = cp?.phone ?? null;
+        if (!finderPhone) {
+          throw new HttpError(400, "missing_phone", "Please enter your phone number to approve ownership and share contact details.");
+        }
       }
+
       await adm.from("verification").update({
-        verification_status: approve ? "verified" : "rejected", finder_note: clean(body.note, 400) || null, finder_contact: contact,
-        reviewed_at: new Date().toISOString(), reviewed_by: user.id,
+        verification_status: approve ? "verified" : "rejected",
+        finder_note: clean(body.note, 400) || null,
+        finder_contact: finderContact,
+        finder_phone: finderPhone,
+        claimant_contact: claimantContact,
+        claimant_phone: claimantPhone,
+        reviewed_at: new Date().toISOString(),
+        reviewed_by: user.id,
       }).eq("id", v.id);
       await adm.from("matches").update({ status: approve ? "verified" : "rejected", updated_at: new Date().toISOString() }).eq("id", m.id);
       await refreshReportStatus(adm, "lost", lost.id); await refreshReportStatus(adm, "found", found.id);

@@ -30,7 +30,8 @@ A private, calm web application that connects people who lost something with peo
     ├── .env.production.example         # Edge Function secrets template for `supabase secrets set`
     ├── migrations/
     │   ├── 001_init.sql                # Schema, RLS policies, triggers, private storage buckets
-    │   └── 002_auth_limits_and_email_idempotency.sql  # Auth rate limits & notification idempotency
+    │   ├── 002_auth_limits_and_email_idempotency.sql  # Auth rate limits & notification idempotency
+    │   └── 003_mutual_contact_exchange.sql            # Profile phone & mutual contact sharing after approval
     ├── templates/
     │   └── confirm_email.html          # Verification & magic-link email template
     └── functions/
@@ -91,7 +92,7 @@ npm run preview
 
 ## Supabase Setup
 
-1. **Database migrations:** Link your project and push both migrations (`001_init.sql` and `002_auth_limits_and_email_idempotency.sql`):
+1. **Database migrations:** Link your project and push all migrations (`001_init.sql`, `002_auth_limits_and_email_idempotency.sql`, and `003_mutual_contact_exchange.sql`):
    ```bash
    supabase link --project-ref YOUR_PROJECT_REF
    supabase db push --remote
@@ -134,7 +135,7 @@ See [DEPLOYMENT.md](./DEPLOYMENT.md) for the complete step-by-step GitHub, Verce
 2. **SQL pre-filter** — opposite report type, active status, different user, same category (or `other`), within `MAX_DISTANCE_KM` bounding box, plausible date window, max `CANDIDATE_LIMIT` rows.
 3. **Deterministic + Gemini comparison** — deterministic pre-score picks the top `GEMINI_COMPARE_LIMIT` candidates for one batched Gemini call (cached in `ai_cache`).
 4. **Backend final scoring (`_shared/scoring.ts`)** — combines visual (30%), brand/model (25%), distinctive features/colour (20%), Haversine location (20%), and time (5%), renormalising if visual is unavailable, and subtracting contradiction penalties. Thresholds: `80–100` strong, `60–79` possible, `40–59` weak, `< 40` discarded.
-5. **Privacy & ownership verification** — only sanitised summaries (`category`, `colour`, `brand`, `distance_band`) are visible. Claimants start verification, answer questions generated from the finder's private notes, the finder approves/declines (optionally sharing their email after approval), and both sides confirm recovery.
+5. **Privacy & ownership verification** — only sanitised summaries (`category`, `colour`, `brand`, `distance_band`) are visible before approval. Claimants start verification, answer questions generated from the finder's private notes, the finder approves/declines, and upon approval both sides' email addresses and phone numbers are shared on their match screens so they can coordinate handover and confirm recovery.
 
 ## Tests
 

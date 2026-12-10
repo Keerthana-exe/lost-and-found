@@ -65,7 +65,7 @@ Follow these exact steps to publish **LOST & FOUND** to a public HTTPS URL with 
    supabase link --project-ref YOUR_PROJECT_REF
    supabase db push --remote
    ```
-   *(Alternatively, paste `supabase/migrations/001_init.sql` and then `supabase/migrations/002_auth_limits_and_email_idempotency.sql` into the Supabase SQL Editor and run them.)*
+   *(Alternatively, paste `supabase/migrations/001_init.sql`, `002_auth_limits_and_email_idempotency.sql`, and `003_mutual_contact_exchange.sql` in order into the Supabase SQL Editor and run them.)*
 
 3. **Verify private Storage buckets & policies:**
    In Supabase Dashboard → **Storage**, confirm both `lost-evidence` and `found-photos` exist and are marked **Private** (not Public), with the three `lf_storage_*` RLS policies active on `storage.objects`.
