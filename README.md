@@ -8,7 +8,7 @@ A private, calm web application that connects people who lost something with peo
 - **Build & Hosting:** Node.js build script (`scripts/build.mjs` → `dist/index.html`) deployed on **Vercel** (`vercel.json`)
 - **Backend & Database:** **Supabase** (Postgres with Row Level Security, Auth, Private Storage Buckets, Deno Edge Functions)
 - **AI Analysis & Comparison:** **Google Gemini** (called strictly server-side from Supabase Edge Functions)
-- **Email Delivery:** **Resend** (transactional notifications via Edge Functions + Custom SMTP for Supabase Auth)
+- **Email Delivery:** **Brevo** (free 300/day with single verified email, no domain needed) or **Resend** (transactional notifications via Edge Functions + Custom SMTP for Supabase Auth)
 
 ## Folder Structure
 

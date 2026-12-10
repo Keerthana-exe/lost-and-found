@@ -87,9 +87,9 @@ export function renderHtml(rootDir = ROOT) {
   const built = html.replace(configPattern, replacement);
 
   // Guard against accidentally leaking private server secrets into the browser bundle
-  for (const secretName of ["SUPABASE_SERVICE_ROLE_KEY", "GEMINI_API_KEY", "RESEND_API_KEY"]) {
+  for (const secretName of ["SUPABASE_SERVICE_ROLE_KEY", "GEMINI_API_KEY", "RESEND_API_KEY", "BREVO_API_KEY"]) {
     const secretVal = (process.env[secretName] ?? fileEnv[secretName] ?? "").trim();
-    if (secretVal && secretVal.length > 10 && !secretVal.startsWith("your-") && !secretVal.startsWith("re_your_") && built.includes(secretVal)) {
+    if (secretVal && secretVal.length > 10 && !secretVal.startsWith("your-") && !secretVal.startsWith("re_your_") && !secretVal.startsWith("xkeysib-your-") && built.includes(secretVal)) {
       throw new Error(`Security check failed: ${secretName} value was found in frontend build output.`);
     }
   }

@@ -332,8 +332,15 @@ export async function analysePhotos(adm: SupabaseClient, userId: string, bucket:
   }
 }
 
-// ---------- Email (Resend free tier) ----------
-export const emailConfigured = () => !!env("RESEND_API_KEY");
+// ---------- Email (Brevo or Resend free tier) ----------
+export const emailConfigured = () =>
+  !!(env("BREVO_API_KEY").trim() && env("BREVO_FROM").trim()) || !!env("RESEND_API_KEY").trim();
+
+function parseSender(raw: string): { name: string; email: string } {
+  const m = raw.trim().match(/^(.+?)\s*<([^>]+)>$/);
+  if (m) return { name: m[1].trim().replace(/^["']|["']$/g, ""), email: m[2].trim() };
+  return { name: "LOST & FOUND", email: raw.trim() };
+}
 
 export function appLink(hashPath: string): string {
   const base = env("APP_URL").trim().replace(/\/+$/, "");
@@ -418,28 +425,56 @@ export async function sendNotification(adm: SupabaseClient, opts: NotifyOptions)
       error = "daily_limit_reached";
     } else {
       try {
-        const headers: Record<string, string> = {
-          Authorization: `Bearer ${env("RESEND_API_KEY")}`,
-          "Content-Type": "application/json",
-        };
-        if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey.slice(0, 250);
-        const res = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            from: env("RESEND_FROM", "Lost & Found <onboarding@resend.dev>"),
-            to: [prof.email],
-            subject: email.subject,
-            html: email.html,
-            text: email.text,
-          }),
-        });
-        if (!res.ok) {
-          status = "failed";
-          error = (await res.text()).slice(0, 300);
+        const brevoKey = env("BREVO_API_KEY").trim();
+        const brevoFrom = env("BREVO_FROM").trim();
+        let res: Response;
+        if (brevoKey && brevoFrom) {
+          res = await fetch("https://api.brevo.com/v3/smtp/email", {
+            method: "POST",
+            headers: {
+              "api-key": brevoKey,
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+            body: JSON.stringify({
+              sender: parseSender(brevoFrom),
+              to: [{ email: prof.email }],
+              subject: email.subject,
+              htmlContent: email.html,
+              textContent: email.text,
+            }),
+          });
+          if (!res.ok) {
+            status = "failed";
+            error = (await res.text()).slice(0, 300);
+          } else {
+            const payload = await res.json().catch(() => null);
+            providerId = typeof payload?.messageId === "string" ? payload.messageId : null;
+          }
         } else {
-          const payload = await res.json().catch(() => null);
-          providerId = typeof payload?.id === "string" ? payload.id : null;
+          const headers: Record<string, string> = {
+            Authorization: `Bearer ${env("RESEND_API_KEY")}`,
+            "Content-Type": "application/json",
+          };
+          if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey.slice(0, 250);
+          res = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              from: env("RESEND_FROM", "Lost & Found <onboarding@resend.dev>"),
+              to: [prof.email],
+              subject: email.subject,
+              html: email.html,
+              text: email.text,
+            }),
+          });
+          if (!res.ok) {
+            status = "failed";
+            error = (await res.text()).slice(0, 300);
+          } else {
+            const payload = await res.json().catch(() => null);
+            providerId = typeof payload?.id === "string" ? payload.id : null;
+          }
         }
       } catch (e) {
         status = "failed";

@@ -39,6 +39,7 @@ const FILES_TO_SCAN = [
 ];
 const SECRET_PATTERNS = [
   { name: "Resend API key", re: /\bre_(?!your_)[A-Za-z0-9_]{12,}\b/ },
+  { name: "Brevo API key", re: /\bxkeysib-(?!your-)[A-Za-z0-9-]{16,}\b/ },
   { name: "Google/Gemini API key", re: /\b(?:AIza|AQ\.)[A-Za-z0-9_-]{16,}\b/ },
   { name: "Supabase secret key", re: /\bsb_secret_[A-Za-z0-9_-]{12,}\b/ },
   { name: "JWT token", re: /\beyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}\b/ },

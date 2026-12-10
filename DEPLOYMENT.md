@@ -102,17 +102,25 @@ Follow these exact steps to publish **LOST & FOUND** to a public HTTPS URL with 
    supabase functions deploy analyze-photo process-report recovery auth-guard --use-api
    ```
 
-6. **Configure Email Delivery (Resend + Supabase Custom SMTP):**
-   - In [Resend](https://resend.com/domains), add and verify your sending domain (DNS TXT/DKIM/SPF records). *Note: `onboarding@resend.dev` only delivers to your own Resend account email.*
-   - In Supabase Dashboard → **Authentication → Providers → Email**: keep **Enable Email provider** and **Confirm email** turned ON.
-   - In Supabase Dashboard → **Authentication → SMTP Settings**: enable **Custom SMTP**:
-     - **Host:** `smtp.resend.com`
-     - **Port:** `465`
-     - **Username:** `resend`
-     - **Password:** your `RESEND_API_KEY`
-     - **Sender email:** `noreply@yourdomain.com` (matching your verified Resend domain)
-     - **Sender name:** `LOST & FOUND`
-   - In Supabase Dashboard → **Authentication → Email Templates**, paste `supabase/templates/confirm_email.html` into both **Confirm signup** and **Magic Link** (subject: `Confirm your email — LOST & FOUND`).
+6. **Configure Email Delivery (No Custom Domain Required via Brevo, or Resend with Domain):**
+   - **Option A — Brevo (no custom domain needed, 300 emails/day free):**
+     1. Create a free account at [brevo.com](https://www.brevo.com) and verify your personal email (e.g. Gmail) under **Senders, Domains & Dedicated IPs → Senders**.
+     2. In Brevo **SMTP & API**:
+        - Copy your **SMTP Login** & **SMTP Key** (for Supabase Auth).
+        - Generate an **API Key** (`xkeysib-...`, for Edge Functions).
+     3. In Supabase Dashboard → **Authentication → Providers → Email**: keep **Enable Email provider** and **Confirm email** turned ON.
+     4. In Supabase Dashboard → **Authentication → SMTP Settings**: enable **Custom SMTP**:
+        - **Host:** `smtp-relay.brevo.com`
+        - **Port:** `587`
+        - **Username:** your Brevo SMTP login email
+        - **Password:** your Brevo SMTP key
+        - **Sender email:** your verified Gmail/sender address
+        - **Sender name:** `LOST & FOUND`
+     5. In `supabase/.env.production`, uncomment and set `BREVO_API_KEY` and `BREVO_FROM=Lost & Found <your-verified-sender@gmail.com>`, then run `supabase secrets set --env-file supabase/.env.production`.
+   - **Option B — Resend (requires a verified custom domain for external recipients):**
+     - In [Resend](https://resend.com/domains), add and verify your sending domain (DNS TXT/DKIM/SPF records). *Note: `onboarding@resend.dev` can only deliver to your own Resend account email.*
+     - Configure Supabase **Custom SMTP** (`smtp.resend.com`, port `465`, user `resend`, password = `RESEND_API_KEY`, sender = `noreply@yourdomain.com`) and set `RESEND_FROM=Lost & Found <noreply@yourdomain.com>`.
+   - **Email Templates (both options):** In Supabase Dashboard → **Authentication → Email Templates**, paste `supabase/templates/confirm_email.html` into both **Confirm signup** and **Magic Link** (subject: `Confirm your email — LOST & FOUND`).
 
 ---
 
