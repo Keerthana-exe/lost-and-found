@@ -1,0 +1,2210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LOST &amp; FOUND</title>
+<meta name="description" content="Report something you lost or found. Private, calm matching.">
+<meta name="theme-color" content="#F5F1E8">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23455744'/%3E%3Ccircle cx='11' cy='11' r='5.5' fill='none' stroke='%23FCF9F2' stroke-width='2.2'/%3E%3Cpath d='m18.5 18.5-3-3' stroke='%23FCF9F2' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+/* ===================== 1. Design Tokens ===================== */
+:root{
+  /* Core Palette */
+  --bg:#F5F1E8;
+  --bg-cream:#EDE7DA;
+  --surface:#FCF9F2;
+  --surface-2:#F0EAE0;
+  --ink:#292923;
+  --ink-2:#47463D;
+  --muted:#77766B;
+
+  /* Earthy Accents */
+  --olive:#858B62;
+  --olive-soft:rgba(133,139,98,.14);
+  --forest:#455744;
+  --forest-hover:#384837;
+  --forest-soft:rgba(69,87,68,.11);
+  --terracotta:#BB775B;
+  --terracotta-hover:#A6654A;
+  --terracotta-soft:rgba(187,119,91,.14);
+  --amber:#D5A45B;
+  --amber-soft:rgba(213,164,91,.18);
+
+  /* Semantic Status */
+  --ok:#3D5C40;
+  --ok-bg:#E7F0E8;
+  --ok-border:#B5CEB8;
+  --warn:#7D5616;
+  --warn-bg:#FBF1DC;
+  --warn-border:#E6C78B;
+  --bad:#B42318;
+  --bad-bg:#FCE8E6;
+  --bad-border:#E8A09A;
+
+  /* Hairlines & Glass */
+  --line:rgba(119,118,107,.18);
+  --line-strong:rgba(119,118,107,.30);
+  --glass-bg:rgba(252,249,242,.66);
+  --glass-bg-strong:rgba(252,249,242,.84);
+  --glass-border:rgba(255,255,255,.68);
+  --glass-edge:rgba(119,118,107,.16);
+  --glass-blur:blur(18px) saturate(140%);
+  --glass-inset:inset 0 1px 0 rgba(255,255,255,.75);
+
+  /* Radii & Depth */
+  --r-sm:8px;
+  --r-md:12px;
+  --r-lg:18px;
+  --r-xl:22px;
+  --shadow-1:0 1px 2px rgba(41,41,35,.05),0 1px 1px rgba(41,41,35,.03);
+  --shadow-2:0 6px 16px -4px rgba(41,41,35,.08),0 14px 28px -12px rgba(41,41,35,.10);
+  --shadow-3:0 12px 32px -8px rgba(41,41,35,.13),0 28px 54px -18px rgba(41,41,35,.18);
+
+  /* Typography */
+  --font:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-display:Fraunces,Georgia,"Times New Roman",serif;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+
+/* ===================== 2. Base & Typography ===================== */
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{
+  margin:0;
+  color:var(--ink);
+  font:400 15.5px/1.55 var(--font);
+  min-height:100vh;
+  display:flex;
+  flex-direction:column;
+  -webkit-font-smoothing:antialiased;
+  background-color:var(--bg);
+  background-image:
+    radial-gradient(900px 540px at 12% -6%, rgba(133,139,98,.11), transparent 62%),
+    radial-gradient(820px 520px at 90% 4%, rgba(187,119,91,.09), transparent 60%),
+    radial-gradient(1000px 600px at 50% 100%, var(--bg-cream), transparent 70%);
+  background-attachment:fixed;
+}
+h1,h2{font-family:var(--font-display);font-weight:500;letter-spacing:-.022em;line-height:1.12;margin:0 0 .45em;color:var(--ink)}
+h1{font-size:clamp(2.35rem,5.4vw,3.75rem)}
+h2{font-size:clamp(1.55rem,2.8vw,2.05rem)}
+h3{font:600 1rem/1.3 var(--font);letter-spacing:-.01em;margin:0 0 .5em;color:var(--ink)}
+p{margin:0 0 1em}
+a{color:var(--forest);text-underline-offset:3px;transition:color .16s ease}
+a:hover{color:var(--terracotta)}
+.muted{color:var(--muted)} .small{font-size:.86rem} .center{text-align:center} .hidden{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:2px solid var(--forest);outline-offset:2px;border-radius:6px}
+
+/* ===================== 3. Layout Shell ===================== */
+.site-header{
+  position:sticky;top:12px;z-index:40;
+  width:min(calc(100% - 24px), 1060px);
+  margin:12px auto 0;
+  padding:10px 16px 10px 20px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  background:var(--glass-bg);
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-border);
+  box-shadow:var(--glass-inset),0 1px 0 var(--glass-edge),var(--shadow-1);
+  border-radius:var(--r-lg);
+  transition:box-shadow .25s var(--ease),background .25s var(--ease);
+}
+.brand{
+  display:inline-flex;align-items:center;gap:9px;
+  font-weight:700;letter-spacing:.06em;font-size:.84rem;text-transform:uppercase;
+  color:var(--ink);text-decoration:none;
+}
+.brand:hover{color:var(--ink)}
+.brand-mark{
+  width:24px;height:24px;border-radius:8px;display:grid;place-items:center;
+  background:var(--forest);color:#FCF9F2;box-shadow:0 2px 6px rgba(69,87,68,.28);
+}
+.brand b{color:var(--terracotta);font-weight:700}
+.nav{display:flex;gap:6px;align-items:center}
+.nav-email{font-size:.82rem;color:var(--muted);padding:0 8px;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+main{flex:1;width:100%;max-width:1060px;margin:0 auto;padding:28px clamp(16px,4vw,36px) 64px}
+.narrow{max-width:660px;margin-inline:auto}
+.site-footer{padding:20px 16px 28px;text-align:center;color:var(--muted);font-size:.82rem;letter-spacing:.01em}
+.view{animation:viewIn .32s var(--ease) both}
+@keyframes viewIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* ===================== 4. Glass & Solid Surfaces ===================== */
+.glass{
+  background:var(--glass-bg);
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-border);
+  box-shadow:var(--glass-inset),0 0 0 1px var(--glass-edge),var(--shadow-2);
+  border-radius:var(--r-xl);
+}
+.card{
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--r-lg);
+  padding:clamp(18px,3vw,28px);
+  box-shadow:var(--shadow-1);
+}
+.card.lift{transition:transform .24s var(--ease),box-shadow .24s var(--ease),border-color .24s ease}
+.card.lift:hover{transform:translateY(-2px);box-shadow:var(--shadow-2);border-color:var(--line-strong)}
+
+.badge{
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:.75rem;font-weight:600;letter-spacing:.01em;
+  padding:4px 10px;border-radius:var(--r-sm);
+  background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line);
+}
+.badge.accent{background:var(--olive-soft);color:#3E4629;border-color:rgba(133,139,98,.32)}
+.badge.ok{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-border)}
+.badge.warn{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-border)}
+.badge.bad{background:var(--bad-bg);color:var(--bad);border-color:var(--bad-border)}
+
+.notice{
+  display:flex;gap:10px;align-items:flex-start;
+  border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);
+  border-radius:var(--r-md);padding:12px 14px;font-size:.9rem;margin-bottom:16px;
+}
+.notice svg{flex:none;margin-top:2px}
+.notice.ok{background:var(--ok-bg);border-color:var(--ok-border);color:var(--ok)}
+.notice.warn{background:var(--warn-bg);border-color:var(--warn-border);color:var(--warn)}
+.notice.bad{background:var(--bad-bg);border-color:var(--bad-border);color:var(--bad)}
+
+/* ===================== 5. Buttons & Inputs ===================== */
+.btn{
+  --b:var(--line-strong);
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  font:550 .92rem/1 var(--font);
+  padding:11px 18px;border-radius:var(--r-md);
+  border:1px solid var(--b);
+  background:var(--surface);color:var(--ink);
+  cursor:pointer;text-decoration:none;
+  min-height:44px;
+  box-shadow:var(--shadow-1);
+  transition:transform .18s var(--ease),box-shadow .18s var(--ease),background .18s ease,border-color .18s ease,color .18s ease;
+}
+.btn:hover{transform:translateY(-1px);box-shadow:var(--shadow-2);color:var(--ink);border-color:var(--ink-2);background:#FFFDF9}
+.btn:active{transform:translateY(0) scale(.985);box-shadow:var(--shadow-1)}
+.btn[disabled],.btn.is-loading{opacity:.52;cursor:not-allowed;transform:none;box-shadow:none}
+
+.btn-primary{--b:var(--forest);background:var(--forest);color:#FCF9F2;box-shadow:0 2px 8px -2px rgba(69,87,68,.38),var(--shadow-1)}
+.btn-primary:hover{background:var(--forest-hover);border-color:var(--forest-hover);color:#FCF9F2;box-shadow:0 8px 20px -6px rgba(69,87,68,.45)}
+
+.btn-warm{--b:var(--terracotta);background:var(--terracotta);color:#FCF9F2;box-shadow:0 2px 8px -2px rgba(187,119,91,.36),var(--shadow-1)}
+.btn-warm:hover{background:var(--terracotta-hover);border-color:var(--terracotta-hover);color:#FCF9F2}
+
+.btn-glass{
+  background:var(--glass-bg-strong);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border-color:var(--glass-border);
+  box-shadow:var(--glass-inset),0 0 0 1px var(--glass-edge),var(--shadow-1);
+}
+.btn-glass:hover{background:rgba(255,253,248,.94);border-color:var(--line-strong)}
+
+.btn-ghost{background:transparent;border-color:transparent;box-shadow:none;color:var(--ink-2)}
+.btn-ghost:hover{background:rgba(41,41,35,.06);border-color:transparent;box-shadow:none;color:var(--ink);transform:none}
+
+.btn-danger{color:var(--bad);background:var(--bad-bg);--b:var(--bad-border);box-shadow:none}
+.btn-danger:hover{background:#F8D7D4;border-color:var(--bad);color:var(--bad)}
+
+.btn-sm{padding:8px 13px;font-size:.84rem;min-height:36px;border-radius:var(--r-sm)}
+.btn-xl{padding:20px 26px;font-size:1.05rem;font-weight:600;min-height:66px;border-radius:var(--r-lg);width:100%;letter-spacing:.01em}
+
+.spinner{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite;display:inline-block;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+label,.label{display:block;font-weight:550;font-size:.88rem;margin-bottom:7px;color:var(--ink-2)}
+.hint{font-weight:400;color:var(--muted);font-size:.82rem}
+input,select,textarea{
+  width:100%;font:inherit;color:var(--ink);
+  background:#FFFDF9;
+  border:1px solid var(--line-strong);
+  border-radius:var(--r-md);
+  padding:11px 14px;min-height:46px;
+  transition:border-color .16s ease,box-shadow .16s ease,background .16s ease;
+}
+input::placeholder,textarea::placeholder{color:#9E9C90}
+textarea{min-height:96px;resize:vertical;line-height:1.5}
+input:focus,select:focus,textarea:focus{
+  outline:none;background:#FFFFFF;
+  border-color:var(--forest);
+  box-shadow:0 0 0 3px rgba(69,87,68,.14);
+}
+input.is-invalid,select.is-invalid,textarea.is-invalid{
+  border-color:var(--bad);background:#FFF9F8;
+  box-shadow:0 0 0 3px rgba(180,35,24,.12);
+}
+.field{margin-bottom:18px}
+.field-err{color:var(--bad);font-size:.83rem;margin-top:6px;display:flex;align-items:center;gap:5px;font-weight:500}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+.err{color:var(--bad);font-size:.88rem;margin-top:10px;font-weight:500}
+.err:not(:empty){
+  background:var(--bad-bg);border:1px solid var(--bad-border);color:var(--bad);
+  padding:10px 13px;border-radius:var(--r-md);display:flex;align-items:center;gap:8px;
+}
+
+/* ===================== 6. Homepage ===================== */
+.hero{
+  text-align:center;
+  padding:clamp(48px,11vh,112px) 0 36px;
+  max-width:760px;margin:0 auto;
+}
+.hero h1{margin-bottom:12px}
+.hero-sub{
+  font-size:clamp(1.05rem,2vw,1.22rem);
+  color:var(--muted);margin:0 auto clamp(32px,5vh,48px);
+  font-weight:400;
+}
+.choices{
+  display:grid;grid-template-columns:1fr 1fr;gap:18px;
+  max-width:640px;margin:0 auto 160px;
+  perspective:900px;
+}
+.choice{position:relative}
+.tilt{
+  transform:perspective(800px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));
+  transition:transform .22s var(--ease),box-shadow .22s var(--ease),background .2s ease,border-color .2s ease;
+}
+.tilt:hover{transform:perspective(800px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateY(-2px)}
+.choice-cta{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:20px 24px;min-height:70px;border-radius:var(--r-lg);
+}
+.choice-cta .arrow{opacity:.7;transition:transform .2s var(--ease),opacity .2s}
+.choice-cta:hover .arrow{transform:translateX(3px);opacity:1}
+
+.panel{
+  position:absolute;left:0;right:0;top:calc(100% + 14px);
+  background:var(--glass-bg-strong);
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-border);
+  box-shadow:var(--glass-inset),0 0 0 1px var(--glass-edge),var(--shadow-3);
+  border-radius:var(--r-lg);
+  padding:16px 18px;text-align:left;font-size:.9rem;
+  opacity:0;transform:translateY(-6px) scale(.985);
+  pointer-events:none;
+  transition:opacity .22s var(--ease),transform .22s var(--ease);
+  z-index:10;
+}
+.panel::before{
+  content:"";position:absolute;top:-5px;left:50%;width:10px;height:10px;
+  background:rgba(252,249,242,.9);
+  border-left:1px solid var(--glass-edge);border-top:1px solid var(--glass-edge);
+  transform:translateX(-50%) rotate(45deg);
+}
+.choice.open .panel{opacity:1;transform:none;pointer-events:auto}
+.panel-row{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--ink-2)}
+.panel-row + .panel-row{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.panel-num{font:600 1.05rem/1 var(--font);color:var(--ink);font-variant-numeric:tabular-nums}
+.panel .go{display:none;margin-top:14px;width:100%}
+
+.skel{
+  display:block;height:14px;border-radius:6px;
+  background:linear-gradient(90deg,var(--bg-cream),var(--surface),var(--bg-cream));
+  background-size:200% 100%;animation:sh 1.3s linear infinite;margin:6px 0;
+}
+@keyframes sh{to{background-position:-200% 0}}
+
+/* ===================== 7. Auth ===================== */
+.auth-shell{padding:clamp(24px,4vw,36px)}
+.auth-shell h2{margin-bottom:6px}
+.tabs{
+  display:flex;gap:4px;background:var(--surface-2);
+  padding:4px;border-radius:var(--r-md);margin:18px 0 22px;border:1px solid var(--line);
+}
+.tabs button{
+  flex:1;border:0;background:transparent;padding:9px 12px;border-radius:var(--r-sm);
+  font:550 .88rem var(--font);color:var(--muted);cursor:pointer;min-height:38px;
+  transition:background .18s ease,color .18s ease,box-shadow .18s ease;
+}
+.tabs button[aria-selected=true]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-1)}
+.code-input{font-size:1.65rem;letter-spacing:.35em;text-align:center;font-variant-numeric:tabular-nums;font-weight:600}
+.verify-email-pill{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding:10px 14px;border-radius:var(--r-md);margin:12px 0 18px;
+  background:var(--surface-2);border:1px solid var(--line);font-size:.9rem;color:var(--ink);
+}
+.verify-email-pill b{word-break:break-all;font-weight:600}
+.resend-box{
+  margin-top:20px;padding-top:16px;border-top:1px solid var(--line);
+  display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;
+}
+.resend-box .btn{width:100%}
+
+/* ===================== 8. Wizard & Reporting ===================== */
+.wiz-head{margin-bottom:20px}
+.wiz-head h2{margin-bottom:10px}
+.crumb{color:var(--muted);font-size:.85rem;margin-bottom:10px;display:flex;justify-content:space-between;gap:12px;font-weight:500}
+.progress{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+.progress i{height:4px;border-radius:4px;background:var(--line);transition:background .35s var(--ease)}
+.progress i.done{background:var(--forest)}
+.progress i.now{background:var(--olive)}
+
+.wiz-shell{padding:clamp(20px,3.5vw,32px)}
+.step{animation:viewIn .24s var(--ease) both}
+.step-q{font-family:var(--font-display);font-size:clamp(1.3rem,2.4vw,1.65rem);font-weight:500;letter-spacing:-.015em;margin:0 0 6px;color:var(--ink)}
+.step-sub{color:var(--muted);font-size:.9rem;margin:0 0 20px}
+.wiz-actions{display:flex;justify-content:space-between;gap:12px;margin-top:26px;padding-top:18px;border-top:1px solid var(--line)}
+
+.cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:8px}
+.cat-grid.is-invalid{padding:6px;border-radius:var(--r-md);border:1px solid var(--bad-border);background:var(--bad-bg)}
+.cat{
+  display:flex;align-items:center;gap:9px;
+  border:1px solid var(--line);background:var(--surface);
+  border-radius:var(--r-md);padding:10px 12px;
+  font:500 .86rem/1.25 var(--font);color:var(--ink-2);
+  text-align:left;cursor:pointer;min-height:46px;
+  transition:border-color .16s ease,background .16s ease,color .16s ease,transform .16s var(--ease),box-shadow .16s ease;
+}
+.cat svg{flex:none;opacity:.7;transition:opacity .16s}
+.cat:hover{border-color:var(--line-strong);background:#FFFDF9;transform:translateY(-1px)}
+.cat[aria-pressed=true]{
+  background:var(--forest-soft);border-color:var(--forest);color:var(--forest);font-weight:600;
+  box-shadow:0 0 0 1px rgba(69,87,68,.15);
+}
+.cat[aria-pressed=true] svg{opacity:1;color:var(--forest)}
+
+.details-group{
+  margin-top:20px;padding-top:20px;border-top:1px solid var(--line);
+}
+.drop{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  border:1.5px dashed var(--line-strong);border-radius:var(--r-lg);
+  padding:22px 18px;text-align:center;background:rgba(255,253,249,.75);
+  cursor:pointer;transition:background .18s ease,border-color .18s ease,transform .18s var(--ease);
+}
+.drop:hover{background:#FFFDF9;border-color:var(--forest)}
+.drop:focus-within{outline:2px solid var(--forest);outline-offset:2px}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop-icon{
+  width:38px;height:38px;border-radius:var(--r-md);display:grid;place-items:center;
+  background:var(--olive-soft);color:var(--forest);margin-bottom:2px;
+}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:10px;margin-top:12px}
+.thumb{
+  position:relative;aspect-ratio:1;border-radius:var(--r-md);overflow:hidden;
+  border:1px solid var(--line);background:var(--surface-2);
+  display:flex;align-items:center;justify-content:center;font-size:.74rem;padding:8px;text-align:center;word-break:break-word;
+}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.thumb button{
+  position:absolute;top:5px;right:5px;width:24px;height:24px;border-radius:50%;border:0;
+  background:rgba(41,41,35,.78);backdrop-filter:blur(4px);color:#fff;cursor:pointer;font-size:14px;line-height:1;z-index:2;
+  display:grid;place-items:center;transition:background .15s;
+}
+.thumb button:hover{background:var(--bad)}
+
+.ai-box{
+  border:1px solid var(--glass-border);border-radius:var(--r-lg);
+  background:var(--glass-bg-strong);backdrop-filter:blur(10px);
+  padding:16px 18px;margin-bottom:20px;font-size:.88rem;
+  box-shadow:var(--glass-inset),0 0 0 1px var(--glass-edge);
+}
+.ai-box ul{margin:8px 0 6px;padding:0;list-style:none;display:grid;gap:6px}
+.tag{font-size:.68rem;font-weight:700;letter-spacing:.03em;text-transform:uppercase;padding:2px 7px;border-radius:5px;margin-right:8px}
+.tag.seen{background:var(--ok-bg);color:var(--ok)}.tag.likely{background:var(--warn-bg);color:var(--warn)}.tag.unknown{background:var(--surface-2);color:var(--muted)}
+
+.summary{display:grid;gap:12px}
+.summary section{border:1px solid var(--line);border-radius:var(--r-md);padding:14px 16px;background:var(--surface)}
+.summary h3{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:.92rem}
+.summary dl{margin:0;display:grid;grid-template-columns:118px 1fr;gap:5px 12px;font-size:.88rem}
+.summary dt{color:var(--muted)} .summary dd{margin:0;word-break:break-word;color:var(--ink)}
+.review-photos{display:flex;gap:6px;flex-wrap:wrap}
+.review-photos img{width:52px;height:52px;object-fit:cover;border-radius:var(--r-sm);border:1px solid var(--line)}
+.channels-quiet{
+  margin-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 14px;
+  font-size:.83rem;color:var(--muted);padding:0 4px;
+}
+.channels-quiet .btns{display:flex;gap:6px;flex-wrap:wrap}
+
+/* ===================== 9. Map (Warm Muted Leaflet) ===================== */
+.map-wrap{
+  position:relative;border:1px solid var(--line-strong);border-radius:var(--r-lg);
+  overflow:hidden;background:var(--bg-cream);box-shadow:var(--shadow-1);
+}
+.map-wrap.is-invalid{border-color:var(--bad);box-shadow:0 0 0 3px rgba(180,35,24,.12)}
+.map-top{
+  position:relative;z-index:5;padding:10px;
+  background:var(--glass-bg-strong);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  border-bottom:1px solid var(--line);
+}
+.map-search{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.map-search input{flex:1 1 200px;min-height:40px;padding:8px 12px;font-size:.9rem}
+.map-results{
+  list-style:none;margin:8px 0 0;padding:4px;max-height:190px;overflow:auto;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-2);
+}
+.map-results button{
+  display:block;width:100%;text-align:left;padding:8px 10px;border:0;background:transparent;
+  border-radius:var(--r-sm);cursor:pointer;font:.85rem var(--font);color:var(--ink);
+}
+.map-results button:hover{background:var(--surface-2)}
+.map{height:350px;width:100%;z-index:0}
+/* Warm earthy map tiles */
+.map .leaflet-tile-pane{filter:sepia(.26) saturate(.74) contrast(.96) brightness(1.02) hue-rotate(-6deg)}
+.leaflet-container{font-family:var(--font);background:var(--bg-cream)}
+.leaflet-control-zoom{border:1px solid var(--glass-edge)!important;border-radius:var(--r-md)!important;overflow:hidden;box-shadow:var(--shadow-2)!important}
+.leaflet-control-zoom a{
+  background:var(--glass-bg-strong)!important;color:var(--ink)!important;
+  border-bottom:1px solid var(--line)!important;width:32px!important;height:32px!important;line-height:32px!important;
+}
+.leaflet-control-zoom a:hover{background:#FFFFFF!important}
+.leaflet-control-attribution{background:rgba(245,241,232,.78)!important;color:var(--muted)!important;font-size:10px!important}
+
+.map-foot{
+  display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;flex-wrap:wrap;
+  background:var(--glass-bg-strong);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  border-top:1px solid var(--line);font-size:.85rem;color:var(--muted);
+}
+.pin{
+  width:28px;height:28px;border-radius:50% 50% 50% 0;
+  background:var(--terracotta);transform:rotate(-45deg);
+  border:3px solid #FCF9F2;box-shadow:0 4px 12px rgba(41,41,35,.32);
+  transition:background .2s ease,transform .2s var(--ease);
+}
+.pin.confirmed{background:var(--forest)}
+.pin::after{content:"";position:absolute;inset:6px;border-radius:50%;background:#FCF9F2}
+
+/* ===================== 10. Processing (Discovery Field) ===================== */
+.proc{text-align:center;padding:clamp(24px,6vh,64px) 0 24px;transition:opacity .38s var(--ease),transform .38s var(--ease)}
+.proc.is-leaving{opacity:0;transform:translateY(-6px)}
+.proc-card{padding:clamp(24px,4vw,36px) clamp(18px,3.5vw,32px)}
+.proc-card h2{margin:0 0 6px;font-size:clamp(1.45rem,2.6vw,1.9rem)}
+.search-stage{
+  position:relative;width:min(100%, 340px);height:216px;margin:6px auto 22px;
+  border-radius:var(--r-xl);overflow:hidden;
+  background:
+    radial-gradient(240px 140px at 50% 50%, rgba(252,249,242,.88), rgba(237,231,218,.68)),
+    linear-gradient(135deg, rgba(133,139,98,.08), rgba(187,119,91,.07));
+  border:1px solid var(--glass-border);
+  box-shadow:var(--glass-inset),0 0 0 1px var(--glass-edge),var(--shadow-2);
+}
+.search-grid{
+  position:absolute;inset:0;opacity:.45;pointer-events:none;
+  background-image:
+    linear-gradient(to right, rgba(133,139,98,.13) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(133,139,98,.13) 1px, transparent 1px);
+  background-size:28px 28px;
+  mask-image:radial-gradient(ellipse 75% 75% at 50% 50%, #000 45%, transparent 100%);
+  -webkit-mask-image:radial-gradient(ellipse 75% 75% at 50% 50%, #000 45%, transparent 100%);
+}
+.search-sweep{
+  position:absolute;inset:-40% -20%;pointer-events:none;
+  background:conic-gradient(from 0deg at 50% 50%, transparent 0deg, rgba(133,139,98,.12) 48deg, rgba(252,249,242,.35) 72deg, transparent 96deg);
+  animation:sweepRotate 8s linear infinite;
+  opacity:.85;
+}
+.search-pulse{
+  position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;
+  border-radius:50%;border:1px solid rgba(133,139,98,.32);pointer-events:none;
+  animation:fieldPulse 3.6s var(--ease) infinite;
+}
+.search-pulse.p2{width:136px;height:136px;margin:-68px 0 0 -68px;border-color:rgba(187,119,91,.24);animation-delay:1.2s}
+.search-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.conn-line{
+  fill:none;stroke:rgba(69,87,68,.38);stroke-width:1.4;stroke-linecap:round;
+  stroke-dasharray:140;stroke-dashoffset:140;
+  transition:stroke-dashoffset .85s var(--ease),stroke .4s ease,opacity .4s ease;
+  opacity:0;
+}
+.conn-line.is-visible{stroke-dashoffset:0;opacity:1}
+.conn-line.is-evaluated{stroke:rgba(187,119,91,.55)}
+
+.search-center{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:54px;height:54px;border-radius:16px;
+  display:grid;place-items:center;
+  background:var(--glass-bg-strong);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border:1px solid rgba(255,255,255,.85);
+  box-shadow:0 6px 18px rgba(41,41,35,.10), 0 0 0 1px rgba(119,118,107,.16);
+  color:var(--forest);z-index:3;
+  transition:transform .4s var(--ease),border-color .4s ease;
+}
+.search-stage.is-complete .search-center{border-color:var(--forest);transform:translate(-50%,-50%) scale(1.04)}
+
+.loc-node{
+  position:absolute;transform:translate(-50%,-50%) scale(.6);opacity:0;z-index:2;
+  transition:opacity .45s var(--ease),transform .45s var(--ease);
+}
+.loc-node.is-visible{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.loc-pin{
+  width:22px;height:22px;border-radius:50%;
+  display:grid;place-items:center;
+  background:var(--surface);border:1.5px solid var(--terracotta);
+  box-shadow:0 3px 10px rgba(41,41,35,.12);color:var(--terracotta-hover);
+  transition:background .35s ease,border-color .35s ease,color .35s ease;
+}
+.loc-node.is-olive .loc-pin{border-color:var(--olive);color:var(--forest)}
+.loc-pip{
+  position:absolute;top:-4px;right:-5px;width:12px;height:12px;border-radius:50%;
+  background:var(--forest);color:#FCF9F2;border:1.5px solid #FCF9F2;
+  display:grid;place-items:center;font-size:7px;font-weight:700;
+  opacity:0;transform:scale(.4);transition:opacity .35s var(--ease),transform .35s var(--ease);
+}
+.loc-node.has-signal .loc-pip{opacity:1;transform:scale(1)}
+
+.search-lens{
+  position:absolute;left:50%;top:50%;z-index:4;pointer-events:none;
+  width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;
+  display:grid;place-items:center;
+  background:rgba(252,249,242,.78);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 6px 16px rgba(41,41,35,.14), 0 0 0 1px rgba(69,87,68,.18);
+  color:var(--ink);
+  animation:lensDrift 6.8s ease-in-out infinite;
+  transition:opacity .4s ease,transform .4s var(--ease);
+}
+.search-stage.is-complete .search-lens{animation:none;transform:translate(0,0) scale(.92);opacity:.9}
+
+@keyframes sweepRotate{to{transform:rotate(360deg)}}
+@keyframes fieldPulse{
+  0%{transform:scale(.82);opacity:.15}
+  50%{transform:scale(1.06);opacity:.65}
+  100%{transform:scale(1.22);opacity:0}
+}
+@keyframes lensDrift{
+  0%{transform:translate(-56px,-30px) rotate(-6deg)}
+  25%{transform:translate(58px,-26px) rotate(4deg)}
+  50%{transform:translate(66px,32px) rotate(8deg)}
+  75%{transform:translate(-52px,34px) rotate(-4deg)}
+  100%{transform:translate(-56px,-30px) rotate(-6deg)}
+}
+
+.stage-live{
+  min-height:30px;display:grid;place-items:center;margin:10px 0 14px;
+}
+.stage-msg{
+  font-size:1.03rem;font-weight:550;color:var(--ink);letter-spacing:-.01em;
+  transition:opacity .28s var(--ease),transform .28s var(--ease);
+}
+.stage-msg.is-fading{opacity:0;transform:translateY(4px)}
+.stage-outcome{
+  font-family:var(--font-display);font-size:1.28rem;font-weight:500;color:var(--forest);
+}
+.stage-progress{
+  display:grid;grid-template-columns:repeat(5,1fr);gap:7px;
+  max-width:240px;margin:0 auto 10px;
+}
+.stage-progress i{
+  display:block;height:4px;border-radius:999px;background:var(--line);
+  transition:background .38s var(--ease),transform .38s var(--ease);
+}
+.stage-progress i.done{background:var(--forest)}
+.stage-progress i.now{background:var(--terracotta);transform:scaleY(1.25)}
+.stage-step-label{font-size:.78rem;color:var(--muted);letter-spacing:.02em}
+
+/* ===================== 11. Match Cards & Verification ===================== */
+.match-card{
+  display:grid;grid-template-columns:112px 1fr;gap:18px;align-items:stretch;
+  margin-bottom:14px;padding:18px;
+}
+.match-visual{
+  border-radius:var(--r-md);
+  background:linear-gradient(155deg,var(--bg-cream),var(--surface));
+  border:1px solid var(--line);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  padding:12px 8px;text-align:center;
+}
+.match-visual.strong{background:linear-gradient(155deg,rgba(69,87,68,.12),var(--surface));border-color:rgba(69,87,68,.24)}
+.match-visual.possible{background:linear-gradient(155deg,rgba(213,164,91,.18),var(--surface));border-color:rgba(213,164,91,.34)}
+.match-icon{
+  width:42px;height:42px;border-radius:12px;display:grid;place-items:center;
+  background:var(--surface);border:1px solid var(--line);color:var(--ink-2);box-shadow:var(--shadow-1);
+}
+.match-pct{font:700 1.25rem/1 var(--font);font-variant-numeric:tabular-nums;color:var(--ink)}
+.match-body{display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-width:0}
+.match-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.match-meta{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:.84rem;color:var(--muted)}
+.match-why{margin:0;padding-left:18px;font-size:.88rem;color:var(--ink-2)}
+.match-why li + li{margin-top:2px}
+.match-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:4px}
+
+.big-score{font-family:var(--font-display);font-size:2.4rem;font-weight:500;letter-spacing:-.03em;line-height:1;color:var(--ink)}
+.bar-bg{height:6px;background:var(--bg-cream);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar-bg i{display:block;height:100%;background:var(--forest);border-radius:4px;transition:width .5s var(--ease)}
+.bar-bg.possible i{background:var(--amber)}
+.bar-bg.weak i{background:var(--muted)}
+
+.q{margin-bottom:16px}
+.q .qt{font-weight:550;font-size:.92rem;margin-bottom:6px}
+.answer{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-md);padding:11px 13px;font-size:.9rem;white-space:pre-wrap;margin-bottom:12px}
+
+/* ===================== 12. Dashboard ===================== */
+.toolbar{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:flex-end;margin-bottom:18px}
+.seg{
+  display:flex;gap:4px;flex-wrap:wrap;padding:5px;border-radius:var(--r-md);
+  background:var(--glass-bg);backdrop-filter:blur(12px);border:1px solid var(--glass-border);
+  box-shadow:0 0 0 1px var(--glass-edge);margin-bottom:18px;
+}
+.seg button{
+  border:0;background:transparent;padding:8px 13px;border-radius:var(--r-sm);
+  font:550 .85rem var(--font);color:var(--muted);cursor:pointer;min-height:36px;
+  display:inline-flex;align-items:center;gap:6px;transition:background .16s,color .16s,box-shadow .16s;
+}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-1)}
+.seg .cnt{font-size:.76rem;color:var(--muted);background:var(--surface-2);padding:1px 6px;border-radius:6px;font-variant-numeric:tabular-nums}
+
+.rows{display:grid;gap:10px}
+.row{
+  display:grid;grid-template-columns:auto 1fr auto;gap:8px 14px;align-items:center;
+  text-decoration:none;color:inherit;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
+  padding:14px 16px;box-shadow:var(--shadow-1);
+  transition:transform .2s var(--ease),box-shadow .2s var(--ease),border-color .2s ease;
+}
+.row:hover{box-shadow:var(--shadow-2);transform:translateY(-1px);border-color:var(--line-strong);color:inherit}
+.row-icon{
+  width:38px;height:38px;border-radius:10px;display:grid;place-items:center;
+  background:var(--surface-2);color:var(--ink-2);
+}
+.row-icon.lost{background:var(--terracotta-soft);color:var(--terracotta-hover)}
+.row-icon.found{background:var(--olive-soft);color:var(--forest)}
+.row .t{font-weight:600;font-size:.96rem;color:var(--ink)}
+.row .meta{font-size:.83rem;color:var(--muted);margin-top:2px}
+.empty{text-align:center;padding:42px 20px;color:var(--muted)}
+.svc-bar{
+  margin-top:24px;padding:14px 18px;font-size:.85rem;color:var(--muted);
+}
+
+/* ===================== 13. Overlays (Toasts & Glass Modals) ===================== */
+.toasts{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);display:grid;gap:8px;z-index:120;width:min(92vw,420px)}
+.toast{
+  display:flex;align-items:center;gap:10px;justify-content:space-between;
+  background:rgba(41,41,35,.9);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  color:#FCF9F2;padding:12px 15px;border-radius:var(--r-md);
+  border:1px solid rgba(255,255,255,.14);box-shadow:var(--shadow-3);font-size:.9rem;
+  animation:viewIn .22s var(--ease);
+}
+.toast-msg{display:flex;align-items:center;gap:9px;min-width:0}
+.toast.ok{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-border)}
+.toast.warn{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-border)}
+.toast.bad{background:var(--bad-bg);color:var(--bad);border-color:var(--bad-border);font-weight:500}
+.toast-x{background:transparent;border:0;color:inherit;opacity:.65;cursor:pointer;padding:2px 4px;font-size:16px;line-height:1}
+.toast-x:hover{opacity:1}
+
+.modal-bg{
+  position:fixed;inset:0;
+  background:rgba(41,41,35,.34);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  display:grid;place-items:center;padding:16px;z-index:100;animation:fade .18s ease;
+}
+.modal{
+  background:var(--glass-bg-strong);
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-border);
+  box-shadow:var(--glass-inset),0 0 0 1px var(--glass-edge),var(--shadow-3);
+  border-radius:var(--r-xl);padding:24px;max-width:400px;width:100%;
+  animation:viewIn .22s var(--ease);
+}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+
+/* ===================== 14. Responsive ===================== */
+@media (max-width:768px){
+  .site-header{width:calc(100% - 20px);top:8px;padding:9px 12px 9px 14px}
+  .nav-email{display:none}
+  .match-card{grid-template-columns:1fr;gap:14px}
+  .match-visual{flex-direction:row;justify-content:space-between;padding:10px 14px}
+}
+@media (max-width:640px){
+  main{padding-top:20px;padding-bottom:48px}
+  .hero{padding:36px 0 20px}
+  .choices{grid-template-columns:1fr;gap:12px;margin-bottom:24px}
+  .panel{position:relative;top:auto;margin-top:10px;display:none;opacity:1;transform:none}
+  .panel::before{display:none}
+  .choice.open .panel{display:block}
+  .choice.open .panel .go{display:inline-flex}
+  .grid-2{grid-template-columns:1fr}
+  .summary dl{grid-template-columns:100px 1fr}
+  .map{height:290px}
+  .wiz-actions .btn{flex:1}
+  .row{grid-template-columns:auto 1fr}
+  .row > div:last-child{grid-column:1 / -1;justify-self:start}
+}
+@media (hover:none){.tilt,.tilt:hover{transform:none}}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.01ms!important;transition-duration:.01ms!important}
+  .tilt{transform:none!important}
+  .search-sweep,.search-pulse,.search-lens{animation:none!important}
+  .search-lens{transform:translate(48px,-22px)}
+}
+</style>
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="#/" aria-label="LOST &amp; FOUND home">
+    <span class="brand-mark" aria-hidden="true">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    </span>
+    <span>LOST <b>&amp;</b> FOUND</span>
+  </a>
+  <nav class="nav" id="nav" aria-label="Account"></nav>
+</header>
+<main id="app" tabindex="-1"></main>
+<footer class="site-footer">Reports stay private. Nothing is listed publicly.</footer>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<noscript><p style="padding:24px">LOST &amp; FOUND needs JavaScript to run.</p></noscript>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* =====================================================================
+   CONFIG — the anon key is public by design (Row Level Security protects data).
+   NEVER put the Gemini key, Resend key or service-role key here.
+   ===================================================================== */
+window.LF_CONFIG = {
+  SUPABASE_URL: "",       // Injected at build time from SUPABASE_URL (or set here for standalone static hosting)
+  SUPABASE_ANON_KEY: ""   // Injected at build time from SUPABASE_ANON_KEY (public anon/publishable key)
+};
+</script>
+
+<script>
+/* =====================================================================
+   MODULE: core — config, client, helpers, UI primitives
+   ===================================================================== */
+const CFG = window.LF_CONFIG;
+const CONFIGURED = !!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY);
+const SUPABASE_SDK_READY = typeof supabase !== "undefined";
+const sb = (CONFIGURED && SUPABASE_SDK_READY) ? supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" }
+}) : null;
+const app = { user: null };
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const today = () => new Date().toISOString().slice(0, 10);
+
+const CATEGORIES = {
+  phone: "Phone", laptop_tablet: "Laptop or tablet", headphones_audio: "Headphones & audio", wallet_bag: "Wallet or bag",
+  keys: "Keys", id_documents: "ID or documents", jewellery_watch: "Jewellery or watch", clothing: "Clothing",
+  glasses: "Glasses", bottle_container: "Bottle or lunchbox", books_stationery: "Books & stationery",
+  sports_gear: "Sports gear", other: "Other"
+};
+const CAT_SVG = {
+  phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/>',
+  laptop_tablet: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/>',
+  headphones_audio: '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>',
+  wallet_bag: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+  keys: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
+  id_documents: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M15 8h2"/><path d="M15 12h2"/><path d="M7 16h10"/>',
+  jewellery_watch: '<circle cx="12" cy="12" r="6"/><polyline points="12 10 12 12 13 13"/><path d="m16.13 7.66-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05"/><path d="m7.88 16.36.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05"/>',
+  clothing: '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>',
+  glasses: '<circle cx="6" cy="15" r="4"/><circle cx="18" cy="15" r="4"/><path d="M14 15a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M2.5 13 5 7c.7-1.3 1.4-2 3-2"/><path d="M21.5 13 19 7c-.7-1.3-1.5-2-3-2"/>',
+  bottle_container: '<path d="M10 2h4"/><path d="M12 2v3"/><path d="M8 8a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V8z"/>',
+  books_stationery: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
+  sports_gear: '<circle cx="12" cy="12" r="10"/><path d="M4.93 4.93 19.07 19.07"/><path d="M14.83 9.17 9.17 14.83"/>',
+  other: '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M8 8V6a4 4 0 0 1 8 0v2"/>'
+};
+const catIcon = (k, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CAT_SVG[k] || CAT_SVG.other}</svg>`;
+const STATUS = {
+  submitted: ["Submitted", ""], analysing: ["Analysing", "warn"], searching: ["Searching", ""], potential_match: ["Match found", "accent"],
+  verification_pending: ["Verification", "warn"], verified: ["Verified", "ok"], recovered: ["Recovered", "ok"], closed: ["Closed", ""]
+};
+const statusBadge = s => `<span class="badge ${STATUS[s]?.[1] || ""}">${esc(STATUS[s]?.[0] || s)}</span>`;
+
+const ICON_SVG = {
+  ok: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+  warn: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  bad: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+  info: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'
+};
+function noticeHTML(kind, html) {
+  return `<div class="notice ${kind}" role="${kind === "bad" ? "alert" : "status"}">${ICON_SVG[kind] || ICON_SVG.info}<div>${html}</div></div>`;
+}
+
+function toast(msg, kind = "") {
+  const t = document.createElement("div");
+  const isErr = kind === "bad";
+  t.className = "toast " + kind;
+  t.setAttribute("role", isErr ? "alert" : "status");
+  t.innerHTML = `<span class="toast-msg">${ICON_SVG[kind] || ICON_SVG.ok}<span>${esc(msg)}</span></span><button type="button" class="toast-x" aria-label="Dismiss">×</button>`;
+  t.querySelector(".toast-x").addEventListener("click", () => t.remove());
+  $("#toasts").append(t);
+  if (!isErr) setTimeout(() => t.remove(), 4400);
+}
+
+function clearFieldErrors(root) {
+  $$(".is-invalid", root).forEach(el => { el.classList.remove("is-invalid"); el.removeAttribute("aria-invalid"); });
+  $$(".field-err", root).forEach(el => el.remove());
+}
+function showFieldError(target, msg) {
+  if (!target) return;
+  target.classList.add("is-invalid");
+  target.setAttribute("aria-invalid", "true");
+  const host = target.closest(".field") || target.parentElement;
+  const old = $(".field-err", host); if (old) old.remove();
+  const err = document.createElement("div");
+  err.className = "field-err";
+  err.innerHTML = `${ICON_SVG.bad}<span>${esc(msg)}</span>`;
+  host.append(err);
+  const clear = () => {
+    target.classList.remove("is-invalid");
+    target.removeAttribute("aria-invalid");
+    err.remove();
+  };
+  target.addEventListener("input", clear, { once: true });
+  target.addEventListener("change", clear, { once: true });
+  target.focus?.();
+}
+
+function openModal(html, { onClose } = {}) {
+  const bg = document.createElement("div");
+  bg.className = "modal-bg";
+  bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
+  const close = () => { bg.remove(); document.removeEventListener("keydown", key); onClose && onClose(); };
+  const key = e => { if (e.key === "Escape") close(); };
+  bg.addEventListener("click", e => { if (e.target === bg) close(); });
+  bg.addEventListener("click", e => { if (e.target.closest("[data-close]")) close(); });
+  document.addEventListener("keydown", key);
+  document.body.append(bg);
+  bg.querySelector("button,a,input")?.focus();
+  return { close, el: bg };
+}
+function confirmModal({ title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", danger = false }) {
+  return new Promise(resolve => {
+    let settled = false;
+    const done = val => { if (!settled) { settled = true; m.close(); resolve(val); } };
+    const m = openModal(
+      `<h3 style="margin-bottom:8px">${esc(title)}</h3>
+       <p class="muted small" style="margin-bottom:20px">${esc(message)}</p>
+       <div style="display:flex;gap:10px;justify-content:flex-end">
+         <button type="button" class="btn btn-sm" id="cm-no">${esc(cancelLabel)}</button>
+         <button type="button" class="btn btn-sm ${danger ? "btn-danger" : "btn-primary"}" id="cm-yes">${esc(confirmLabel)}</button>
+       </div>`,
+      { onClose: () => { if (!settled) { settled = true; resolve(false); } } }
+    );
+    $("#cm-no", m.el).addEventListener("click", () => done(false));
+    $("#cm-yes", m.el).addEventListener("click", () => done(true));
+  });
+}
+function comingSoon(label) {
+  openModal(`<h3 style="margin-bottom:6px">${esc(label)}</h3><p class="muted small" style="margin-bottom:18px">Coming soon. We'll notify you by email for now.</p>
+    <button class="btn btn-primary" data-close style="width:100%">Got it</button>`);
+}
+
+function setBusy(btn, busy, label) {
+  if (!btn) return;
+  if (busy) { btn.dataset.l = btn.innerHTML; btn.disabled = true; btn.classList.add("is-loading"); btn.innerHTML = `<span class="spinner"></span> ${esc(label || "Working…")}`; }
+  else { btn.disabled = false; btn.classList.remove("is-loading"); if (btn.dataset.l) btn.innerHTML = btn.dataset.l; }
+}
+
+/** Call an Edge Function; throws Error with .code from the function's JSON body. */
+async function callFn(name, body) {
+  if (!sb) throw Object.assign(new Error("Backend is not configured."), { code: "not_configured" });
+  const { data, error } = await sb.functions.invoke(name, { body });
+  if (error) {
+    console.error("Edge Function error:", name, error);
+    let p = null; try { p = await error.context.json(); } catch { /* network / non-JSON */ }
+    const status = error.context?.status;
+    const detail = p?.message || error.message || "Couldn't connect. Try again.";
+    const e = new Error(p?.message ? detail : `${detail}${status ? ` (HTTP ${status})` : ""}`);
+    e.code = p?.error || "network";
+    e.status = status;
+    e.retryAfter = p?.retry_after;
+    e.reason = p?.reason;
+    throw e;
+  }
+  return data;
+}
+
+function notConfiguredNotice() {
+  if (CONFIGURED && !SUPABASE_SDK_READY) {
+    return noticeHTML("bad", `<b>Couldn't load authentication library.</b> Check your internet connection or ad blocker and refresh the page.`);
+  }
+  return noticeHTML("warn", `<b>Backend not connected.</b> Set <code>SUPABASE_URL</code> and <code>SUPABASE_ANON_KEY</code> in your environment variables (or <code>window.LF_CONFIG</code>).`);
+}
+
+/* ---------- image helpers ---------- */
+const IMG_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_RAW = 12 * 1024 * 1024, MAX_DOC = 5 * 1024 * 1024;
+async function compressImage(file, maxDim = 1600, q = 0.82) {
+  if (!IMG_TYPES.includes(file.type)) throw new Error(`"${file.name}" isn't supported. Use JPG, PNG or WebP.`);
+  if (file.size > MAX_RAW) throw new Error(`"${file.name}" is over 12 MB.`);
+  const bmp = await createImageBitmap(file).catch(() => { throw new Error(`Couldn't read "${file.name}".`); });
+  const k = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", q));
+  if (!blob || blob.size > 4.5 * 1024 * 1024) throw new Error(`"${file.name}" is still too large.`);
+  return { blob, name: file.name, url: URL.createObjectURL(blob), type: "image/jpeg", ext: "jpg" };
+}
+async function prepareDoc(file) {
+  if (file.type === "application/pdf") {
+    if (file.size > MAX_DOC) throw new Error(`"${file.name}" is over 5 MB.`);
+    return { blob: file, name: file.name, url: null, type: "application/pdf", ext: "pdf" };
+  }
+  return compressImage(file);
+}
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+async function uploadFile(bucket, f, folder) {
+  const path = `${app.user.id}/${folder}/${uid().slice(0, 12)}.${f.ext}`;
+  const { error } = await sb.storage.from(bucket).upload(path, f.blob, { contentType: f.type, upsert: false });
+  if (error) throw error;
+  return path;
+}
+async function signedUrl(bucket, path) {
+  const { data } = await sb.storage.from(bucket).createSignedUrl(path, 300);
+  return data?.signedUrl || null;
+}
+
+/* =====================================================================
+   MODULE: router
+   ===================================================================== */
+const routes = [];
+const route = (re, view, auth = false) => routes.push({ re, view, auth });
+let currentView = null;
+function go(hash) { location.hash = hash; }
+const isVerifiedUser = u => !!(u && (u.email_confirmed_at || u.confirmed_at));
+async function render() {
+  const raw = location.hash.slice(1) || "/";
+  const [path, qs] = raw.split("?");
+  const query = Object.fromEntries(new URLSearchParams(qs || ""));
+  const r = routes.find(x => x.re.test(path));
+  const root = $("#app");
+  if (currentView?.destroy) { try { currentView.destroy(); } catch { /* ignore */ } }
+  currentView = null;
+  if (!r) { root.innerHTML = `<div class="narrow center view" style="padding-top:48px"><h2>Page not found</h2><p class="muted">That link doesn't exist.</p><a class="btn btn-primary" href="#/">Back home</a></div>`; return; }
+  if (r.auth && !isVerifiedUser(app.user)) { sessionStorage.setItem("lf_next", location.hash || "#/dashboard"); localStorage.setItem("lf_next", location.hash || "#/dashboard"); return go("#/auth"); }
+  const params = path.match(r.re).slice(1);
+  root.className = ""; void root.offsetWidth; root.className = "view";
+  root.innerHTML = "";
+  window.scrollTo(0, 0);
+  try { currentView = (await r.view(root, params, query)) || null; }
+  catch (e) { console.error(e); root.innerHTML = `<div class="narrow card"><h2>Something went wrong</h2><p class="muted">${esc(e.message)}</p><a class="btn btn-primary" href="#/dashboard">My reports</a></div>`; }
+}
+function renderNav() {
+  const nav = $("#nav");
+  if (isVerifiedUser(app.user)) {
+    nav.innerHTML = `<span class="nav-email">${esc(app.user.email || "")}</span><a class="btn btn-ghost btn-sm" href="#/dashboard">My reports</a><button class="btn btn-ghost btn-sm" id="signout">Sign out</button>`;
+  } else if (app.user) {
+    nav.innerHTML = `<a class="btn btn-glass btn-sm" href="#/auth">Verify email</a><button class="btn btn-ghost btn-sm" id="signout">Sign out</button>`;
+  } else {
+    nav.innerHTML = `<a class="btn btn-glass btn-sm" href="#/auth">Sign in</a>`;
+  }
+  $("#signout")?.addEventListener("click", async () => {
+    if (sb) await sb.auth.signOut().catch(() => {});
+    app.user = null;
+    renderNav();
+    toast("Signed out.", "ok");
+    go("#/");
+  });
+}
+
+/* =====================================================================
+   MODULE: home (real aggregate counts, floating glass hover panel)
+   ===================================================================== */
+const fmtCount = n => (n >= 100 ? "100+" : String(n));
+function panelHTML(kind, stats) {
+  if (stats === undefined) return `<span class="skel"></span><span class="skel" style="width:72%"></span>`;
+  if (stats === null) return `<div class="panel-row"><span class="muted">Live counts unavailable</span></div>`;
+  const { lost_open: l, found_open: f } = stats;
+  if (kind === "lost") return `
+    <div class="panel-row"><span>Active searches</span><span class="panel-num">${fmtCount(l)}</span></div>
+    <div class="panel-row"><span>Found items waiting</span><span class="panel-num">${fmtCount(f)}</span></div>`;
+  return `
+    <div class="panel-row"><span>People looking</span><span class="panel-num">${fmtCount(l)}</span></div>
+    <div class="panel-row"><span>Your report could reunite one.</span></div>`;
+}
+async function loadStats() {
+  if (!sb) return null;
+  const { data, error } = await sb.rpc("public_stats");
+  if (error || !data) return null;
+  return { lost_open: Number(data.lost_open) || 0, found_open: Number(data.found_open) || 0 };
+}
+async function Home(root) {
+  const arrow = '<svg class="arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>';
+  root.innerHTML = `
+  <section class="hero">
+    <h1>Lost something?</h1>
+    <p class="hero-sub">Let's bring it back.</p>
+    <div class="choices">
+      <div class="choice" data-kind="lost">
+        <a class="btn btn-primary btn-xl choice-cta tilt" href="#/lost"><span>I lost something</span>${arrow}</a>
+        <div class="panel" role="status" aria-live="polite"><div class="body">${panelHTML("lost")}</div><a class="btn btn-primary btn-sm go" href="#/lost">Continue →</a></div>
+      </div>
+      <div class="choice" data-kind="found">
+        <a class="btn btn-glass btn-xl choice-cta tilt" href="#/found"><span>I found something</span>${arrow}</a>
+        <div class="panel" role="status" aria-live="polite"><div class="body">${panelHTML("found")}</div><a class="btn btn-sm go" href="#/found">Continue →</a></div>
+      </div>
+    </div>
+    ${CONFIGURED ? "" : `<div class="narrow" style="margin-top:28px;text-align:left">${notConfiguredNotice()}</div>`}
+  </section>`;
+
+  let stats; // undefined = loading, null = unavailable
+  const paint = () => $$(".choice", root).forEach(c => { $(".body", c).innerHTML = panelHTML(c.dataset.kind, stats); });
+  loadStats().then(s => { stats = s; paint(); });
+
+  const touch = matchMedia("(hover: none)").matches;
+  const choices = $$(".choice", root);
+  const closeAll = () => choices.forEach(c => c.classList.remove("open"));
+  choices.forEach(c => {
+    if (!touch) {
+      c.addEventListener("mouseenter", () => { closeAll(); c.classList.add("open"); });
+      c.addEventListener("mouseleave", () => c.classList.remove("open"));
+      c.addEventListener("focusin", () => { closeAll(); c.classList.add("open"); });
+      c.addEventListener("focusout", e => { if (!c.contains(e.relatedTarget)) c.classList.remove("open"); });
+    }
+    $(".btn-xl", c).addEventListener("click", e => {
+      if (touch && !c.classList.contains("open")) { e.preventDefault(); closeAll(); c.classList.add("open"); }
+    });
+  });
+  const outside = e => { if (touch && !e.target.closest(".choice")) closeAll(); };
+  document.addEventListener("click", outside);
+
+  // subtle 3D tilt on pointer devices
+  const tilts = $$(".tilt", root);
+  if (!touch && !matchMedia("(prefers-reduced-motion: reduce)").matches) tilts.forEach(el => {
+    el.addEventListener("mousemove", e => {
+      const r = el.getBoundingClientRect();
+      el.style.setProperty("--ry", ((e.clientX - r.left) / r.width - .5) * 4.5 + "deg");
+      el.style.setProperty("--rx", (-((e.clientY - r.top) / r.height - .5)) * 4.5 + "deg");
+    });
+    el.addEventListener("mouseleave", () => { el.style.setProperty("--rx", "0deg"); el.style.setProperty("--ry", "0deg"); });
+  });
+  return { destroy: () => document.removeEventListener("click", outside) };
+}
+route(/^\/$/, Home);
+
+/* =====================================================================
+   MODULE: auth (email verification link + 6-digit OTP; server rate limits)
+   ===================================================================== */
+async function AuthView(root, _p, query) {
+  if (isVerifiedUser(app.user)) return go(sessionStorage.getItem("lf_next") || "#/dashboard");
+  let mode = query?.mode === "signup" ? "signup" : "signin";
+  let email = "", cooldown = 0, timer = null, redirected = false;
+  let statusBanner = { kind: "", text: "" };
+  const redirectUrl = () => location.origin + "/";
+
+  const shell = body => `<div class="narrow view"><div class="glass auth-shell">${body}</div>
+    <p class="center small muted" style="margin-top:14px">Email verification is required. Your address is only used for sign-in and match updates.</p></div>`;
+
+  function finishSignIn(user) {
+    if (redirected || !isVerifiedUser(user)) return;
+    redirected = true;
+    clearInterval(timer);
+    app.user = user;
+    renderNav();
+    afterSignIn();
+  }
+
+  const authSub = sb ? sb.auth.onAuthStateChange((_ev, session) => {
+    if (session?.user && isVerifiedUser(session.user)) finishSignIn(session.user);
+  }).data.subscription : null;
+
+  const onStorage = async () => {
+    if (!sb || redirected) return;
+    const { data } = await sb.auth.getSession();
+    if (data?.session?.user && isVerifiedUser(data.session.user)) finishSignIn(data.session.user);
+  };
+  window.addEventListener("storage", onStorage);
+
+  async function checkRateLimit(action) {
+    try {
+      await callFn("auth-guard", { action, email });
+      return { ok: true };
+    } catch (e) {
+      if (e.code === "rate_limited") {
+        if (e.retryAfter && e.retryAfter <= 60) startCooldown(e.retryAfter);
+        return { ok: false, rateLimited: true, message: e.message || "Please wait before requesting another email.", retryAfter: e.retryAfter };
+      }
+      if (e.code === "invalid_email" || e.status === 400) {
+        return { ok: false, message: e.message || "Invalid email address." };
+      }
+      if (e.status === 404 || e.code === "network" || e.code === "rate_limit_error") {
+        console.warn("auth-guard unavailable or migration pending; relying on Supabase Auth rate limits.", e);
+        return { ok: true, fallback: true };
+      }
+      return { ok: false, message: e.message || "Couldn't verify request limits. Try again." };
+    }
+  }
+
+  function updateCooldownUI() {
+    const b = $("#resend", root), note = $("#cooldown-note", root);
+    if (b) {
+      b.disabled = cooldown > 0;
+      b.textContent = cooldown > 0 ? `Resend verification email (${cooldown}s)` : "Resend verification email";
+    }
+    if (note) {
+      note.textContent = cooldown > 0 ? `Please wait ${cooldown}s before requesting another email.` : "";
+    }
+  }
+
+  function startCooldown(seconds = 30) {
+    cooldown = Math.max(1, Math.round(seconds));
+    clearInterval(timer);
+    updateCooldownUI();
+    timer = setInterval(() => {
+      cooldown--;
+      updateCooldownUI();
+      if (cooldown <= 0) clearInterval(timer);
+    }, 1000);
+  }
+
+  function stepEmail(msg, kind = "bad") {
+    root.innerHTML = shell(`
+      <h2>${mode === "signin" ? "Sign in" : "Create account"}</h2>
+      <p class="muted small">${mode === "signup"
+        ? "Enter your email to register. We'll send a verification link and code."
+        : "We'll send a one-time sign-in link and code to your email."}</p>
+      ${CONFIGURED ? "" : notConfiguredNotice()}
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected="${mode === "signin"}" data-m="signin">Sign in</button>
+        <button role="tab" aria-selected="${mode === "signup"}" data-m="signup">Create account</button>
+      </div>
+      <form id="f" novalidate><div class="field"><label for="em">Email</label>
+        <input id="em" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com" value="${esc(email)}"></div>
+        ${msg ? noticeHTML(kind, msg) : ""}
+        <button class="btn btn-primary" style="width:100%" ${CONFIGURED ? "" : "disabled"}>${mode === "signup" ? "Register & send verification email" : "Send sign-in code"}</button></form>`);
+    $$("[data-m]", root).forEach(b => b.addEventListener("click", () => { email = $("#em").value; mode = b.dataset.m; stepEmail(); }));
+    $("#f").addEventListener("submit", async e => {
+      e.preventDefault(); clearFieldErrors(root);
+      const emEl = $("#em");
+      email = emEl.value.trim().toLowerCase();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showFieldError(emEl, "Invalid email address.");
+      const btn = $("#f button"); setBusy(btn, true, "Sending…");
+
+      const gate = await checkRateLimit(mode === "signup" ? "signup" : "signin_otp");
+      if (!gate.ok) {
+        setBusy(btn, false);
+        return stepEmail(esc(gate.message), gate.rateLimited ? "warn" : "bad");
+      }
+
+      const { error } = await sb.auth.signInWithOtp({
+        email,
+        options: { shouldCreateUser: mode === "signup", emailRedirectTo: redirectUrl() },
+      });
+      setBusy(btn, false);
+      if (error) {
+        if (/signups? not allowed|not found|user not found/i.test(error.message) && mode === "signin") {
+          stepEmail(`No account for that email. <a href="#" id="sw">Create one instead</a>.`, "warn");
+          $("#sw")?.addEventListener("click", ev => { ev.preventDefault(); mode = "signup"; stepEmail(); });
+          return;
+        }
+        if (/rate|seconds|too many|over_email_send_rate_limit/i.test(error.message)) {
+          return stepEmail("Please wait before requesting another email.", "warn");
+        }
+        return stepEmail(`Couldn't send the email. Try again. <span class="small">(${esc(error.message)})</span>`, "bad");
+      }
+      statusBanner = {
+        kind: "ok",
+        text: mode === "signup" ? "<b>Verification email sent.</b> Check your inbox." : "<b>Email sent.</b> Check your inbox.",
+      };
+      startCooldown(30);
+      stepCode();
+    });
+  }
+
+  function stepCode(errMsg) {
+    root.innerHTML = shell(`
+      <h2>${mode === "signup" ? "Verify your email" : "Check your email"}</h2>
+      <p class="muted small">Check your inbox. Confirm your email using the link we sent, or enter the 6-digit code below.</p>
+      <div class="verify-email-pill">
+        <span>Awaiting verification: <b>${esc(email)}</b></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="chg">Correct email</button>
+      </div>
+      <div id="verify-status">${statusBanner.text ? noticeHTML(statusBanner.kind, statusBanner.text) : ""}</div>
+      <form id="f" novalidate><div class="field"><label for="cd" class="sr">Verification code</label>
+        <input id="cd" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="······" required></div>
+        ${errMsg ? noticeHTML("bad", esc(errMsg)) : ""}
+        <button class="btn btn-primary" style="width:100%">Verify &amp; continue</button></form>
+      <div class="resend-box">
+        <span class="small muted">Didn't receive it? Resend email.</span>
+        <button type="button" class="btn btn-glass" id="resend" ${cooldown > 0 ? "disabled" : ""}>${cooldown > 0 ? `Resend verification email (${cooldown}s)` : "Resend verification email"}</button>
+        <div class="small muted" id="cooldown-note" aria-live="polite"></div>
+      </div>`);
+
+    updateCooldownUI();
+    $("#cd").focus();
+    $("#chg").addEventListener("click", () => { statusBanner = { kind: "", text: "" }; stepEmail(); });
+
+    $("#resend").addEventListener("click", async () => {
+      if (cooldown > 0) {
+        statusBanner = { kind: "warn", text: "Please wait before requesting another email." };
+        $("#verify-status").innerHTML = noticeHTML("warn", statusBanner.text);
+        return;
+      }
+      const btn = $("#resend");
+      setBusy(btn, true, "Sending…");
+      const gate = await checkRateLimit(mode === "signup" ? "resend" : "signin_otp");
+      if (!gate.ok) {
+        setBusy(btn, false);
+        updateCooldownUI();
+        statusBanner = { kind: gate.rateLimited ? "warn" : "bad", text: esc(gate.message) };
+        $("#verify-status").innerHTML = noticeHTML(statusBanner.kind, statusBanner.text);
+        return;
+      }
+
+      const res = mode === "signup"
+        ? await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: redirectUrl() } })
+        : await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: redirectUrl() } });
+
+      setBusy(btn, false);
+      if (res.error) {
+        if (/rate|seconds|too many|over_email_send_rate_limit/i.test(res.error.message)) {
+          startCooldown(30);
+          statusBanner = { kind: "warn", text: "Please wait before requesting another email." };
+        } else {
+          updateCooldownUI();
+          statusBanner = { kind: "bad", text: `Couldn't send the email. Try again. <span class="small">(${esc(res.error.message)})</span>` };
+        }
+        $("#verify-status").innerHTML = noticeHTML(statusBanner.kind, statusBanner.text);
+        return;
+      }
+      statusBanner = { kind: "ok", text: "<b>New email sent.</b> Check your inbox." };
+      toast("New email sent.", "ok");
+      startCooldown(30);
+      $("#verify-status").innerHTML = noticeHTML("ok", statusBanner.text);
+    });
+
+    $("#f").addEventListener("submit", async e => {
+      e.preventDefault(); clearFieldErrors(root);
+      const cdEl = $("#cd"), token = cdEl.value.trim();
+      if (!token) return showFieldError(cdEl, "Enter the code from your email.");
+      const btn = $("#f button"); setBusy(btn, true, "Verifying…");
+      let { data, error } = await sb.auth.verifyOtp({ email, token, type: "email" });
+      if (error || !data?.user) {
+        ({ data, error } = await sb.auth.verifyOtp({ email, token, type: "signup" }));
+      }
+      setBusy(btn, false);
+      if (error || !data?.user) return stepCode("Invalid or expired code.");
+      if (!isVerifiedUser(data.user)) return stepCode("Email verification is not complete yet.");
+      finishSignIn(data.user);
+    });
+  }
+
+  stepEmail();
+  return {
+    destroy: () => {
+      clearInterval(timer);
+      authSub?.unsubscribe();
+      window.removeEventListener("storage", onStorage);
+    },
+  };
+}
+function afterSignIn() {
+  const next = sessionStorage.getItem("lf_next") || localStorage.getItem("lf_next");
+  sessionStorage.removeItem("lf_next");
+  localStorage.removeItem("lf_next");
+  toast("Signed in.", "ok");
+  go(next && !next.startsWith("#/auth") ? next : "#/dashboard");
+}
+route(/^\/auth$/, AuthView);
+
+/* =====================================================================
+   MODULE: maps — Leaflet + OpenStreetMap, Nominatim search
+   ===================================================================== */
+/** loc = { lat, lng, confirmed } is mutated in place. */
+function MapPicker(el, loc, { prompt = "Search or tap the map to drop a pin." } = {}) {
+  el.innerHTML = `<div class="map-wrap">
+    <div class="map-top">
+      <form class="map-search">
+        <input type="search" placeholder="Search place or address" aria-label="Search for a location">
+        <button class="btn btn-sm" data-act="search">Search</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-act="locate" title="Use my location">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+          <span>Near me</span>
+        </button>
+      </form>
+      <ul class="map-results" hidden></ul>
+    </div>
+    <div class="map" aria-label="Map"></div>
+    <div class="map-foot">
+      <span class="status">${esc(prompt)}</span>
+      <button type="button" class="btn btn-primary btn-sm" data-act="confirm" disabled>Confirm location</button>
+    </div>
+  </div>`;
+  const q = s => $(s, el), wrap = q(".map-wrap"), status = q(".status"), confirmBtn = q("[data-act=confirm]"), results = q(".map-results");
+  if (typeof L === "undefined") {
+    q(".map").innerHTML = `<div style="display:grid;place-items:center;height:100%;padding:20px;text-align:center" class="muted small">Map library failed to load. Check your connection and refresh.</div>`;
+    return { destroy: () => {} };
+  }
+  const has = loc.lat != null;
+  const map = L.map(q(".map")).setView(has ? [loc.lat, loc.lng] : [20, 10], has ? 16 : 2);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(map);
+  const makeIcon = ok => L.divIcon({ className: "", html: `<div class="pin${ok ? " confirmed" : ""}" style="position:relative"></div>`, iconSize: [28, 28], iconAnchor: [14, 28] });
+  let marker = null;
+  function refresh() {
+    if (loc.lat == null) return;
+    wrap.classList.remove("is-invalid");
+    status.textContent = loc.confirmed ? `Confirmed · ${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}` : `${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)} — drag to adjust`;
+    status.style.color = loc.confirmed ? "var(--ok)" : "";
+    confirmBtn.disabled = loc.confirmed;
+    confirmBtn.textContent = loc.confirmed ? "Confirmed ✓" : "Confirm location";
+    if (marker) marker.setIcon(makeIcon(loc.confirmed));
+  }
+  function setPin(lat, lng, zoomTo) {
+    loc.lat = lat; loc.lng = lng; loc.confirmed = false;
+    if (!marker) { marker = L.marker([lat, lng], { draggable: true, icon: makeIcon(false) }).addTo(map); marker.on("dragend", () => { const p = marker.getLatLng(); setPin(p.lat, p.lng); }); }
+    else marker.setLatLng([lat, lng]);
+    if (zoomTo) map.setView([lat, lng], Math.max(map.getZoom(), 17));
+    refresh();
+  }
+  if (has) { const was = !!loc.confirmed; setPin(loc.lat, loc.lng); loc.confirmed = was; refresh(); }
+  map.on("click", e => setPin(e.latlng.lat, e.latlng.lng));
+  confirmBtn.addEventListener("click", () => { loc.confirmed = true; refresh(); });
+  q(".map-search").addEventListener("submit", async e => {
+    e.preventDefault();
+    const term = q("input").value.trim(); if (!term) return;
+    const b = q("[data-act=search]"); setBusy(b, true, "Finding…");
+    try {
+      const r = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=" + encodeURIComponent(term));
+      if (!r.ok) throw new Error("Location search failed");
+      const list = await r.json();
+      results.hidden = false;
+      results.innerHTML = list.length ? list.map((p, i) => `<li><button type="button" data-i="${i}">${esc(p.display_name)}</button></li>`).join("") : `<li class="small muted" style="padding:8px 10px">No places found.</li>`;
+      $$("button", results).forEach(btn => btn.addEventListener("click", () => {
+        const p = list[btn.dataset.i]; results.hidden = true;
+        map.setView([+p.lat, +p.lon], 17); setPin(+p.lat, +p.lon);
+      }));
+    } catch { toast("Location search unavailable. Tap the map instead.", "bad"); }
+    setBusy(b, false);
+  });
+  q("[data-act=locate]").addEventListener("click", () => {
+    if (!navigator.geolocation) return toast("Location unavailable in this browser.", "bad");
+    navigator.geolocation.getCurrentPosition(p => setPin(p.coords.latitude, p.coords.longitude, true), () => toast("Couldn't read your location. Tap the map instead.", "warn"), { timeout: 8000 });
+  });
+  setTimeout(() => map.invalidateSize(), 60);
+  return { destroy: () => map.remove() };
+}
+</script>
+<script>
+/* =====================================================================
+   MODULE: wizard + shared form pieces
+   ===================================================================== */
+function channelsHTML() {
+  return `<div class="channels-quiet"><span>Updates sent to <b>${esc(app.user?.email || "")}</b></span>
+    <span class="btns"><button type="button" class="btn btn-ghost btn-sm" data-soon="Phone notifications">Phone</button>
+    <button type="button" class="btn btn-ghost btn-sm" data-soon="WhatsApp notifications">WhatsApp</button></span></div>`;
+}
+function bind(el, S) {
+  $$("[name]", el).forEach(inp => {
+    if (inp.type === "file") return;
+    inp.value = S[inp.name] ?? "";
+    inp.addEventListener("input", () => { S[inp.name] = inp.value; });
+  });
+}
+function categoryField(el, S) {
+  const box = $("[data-cats]", el);
+  box.innerHTML = Object.entries(CATEGORIES).map(([k, v]) => `<button type="button" class="cat" data-k="${k}" aria-pressed="${S.category === k}">${catIcon(k, 16)}<span>${esc(v)}</span></button>`).join("");
+  $$(".cat", box).forEach(b => b.addEventListener("click", () => {
+    S.category = b.dataset.k;
+    $$(".cat", box).forEach(x => x.setAttribute("aria-pressed", x === b));
+    box.classList.remove("is-invalid");
+    const err = $(".field-err", box.closest(".field")); if (err) err.remove();
+  }));
+}
+const CAT_FIELD = `<div class="field"><span class="label">Category</span><div class="cat-grid" data-cats></div></div>`;
+
+function FilePicker(el, list, { max = 6, docs = false, multiple = true, label, sub }) {
+  el.innerHTML = `<label class="drop"><input type="file" ${multiple ? "multiple" : ""} accept="${docs ? "image/jpeg,image/png,image/webp,application/pdf" : "image/jpeg,image/png,image/webp"}">
+    <span class="drop-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span>
+    <b>${esc(label)}</b><div class="small muted">${esc(sub)}</div></label><div class="thumbs"></div>`;
+  const thumbs = $(".thumbs", el), input = $("input", el);
+  function paint() {
+    thumbs.innerHTML = list.map((f, i) => `<div class="thumb">${f.url ? `<img src="${f.url}" alt="">` : esc(f.name)}<button type="button" data-i="${i}" aria-label="Remove ${esc(f.name)}">×</button></div>`).join("");
+    $$("button", thumbs).forEach(b => b.addEventListener("click", () => { list.splice(+b.dataset.i, 1); paint(); el.dispatchEvent(new CustomEvent("filechange")); }));
+  }
+  input.addEventListener("change", async () => {
+    for (const f of [...input.files]) {
+      if (list.length >= max) { toast(`Max ${max} files allowed here.`, "warn"); break; }
+      try { list.push(docs ? await prepareDoc(f) : await compressImage(f)); } catch (e) { toast(e.message || "Upload failed.", "bad"); }
+    }
+    input.value = ""; paint(); el.dispatchEvent(new CustomEvent("filechange"));
+  });
+  paint();
+}
+
+function Wizard(root, { title, steps, submitLabel, onSubmit }) {
+  let i = 0, cleanup = null;
+  root.innerHTML = `<div class="narrow"><div class="wiz-head"><h2>${esc(title)}</h2>
+    <div class="crumb"><span id="cr"></span></div><div class="progress" id="pg"></div></div>
+    <div class="glass wiz-shell" id="wz"></div>${channelsHTML()}</div>`;
+  $$("[data-soon]", root).forEach(b => b.addEventListener("click", () => comingSoon(b.dataset.soon)));
+  const jump = n => { i = n; draw(); };
+  function draw() {
+    cleanup && cleanup(); cleanup = null;
+    $("#pg").innerHTML = steps.map((_, n) => `<i class="${n < i ? "done" : n === i ? "now" : ""}"></i>`).join("");
+    $("#cr").textContent = `Step ${i + 1} of ${steps.length} · ${steps[i].name}`;
+    const last = i === steps.length - 1;
+    $("#wz").innerHTML = `<div class="step"></div><div class="err" id="werr" role="alert"></div>
+      <div class="wiz-actions"><button type="button" class="btn" id="back">${i === 0 ? "Cancel" : "Back"}</button>
+      <button type="button" class="btn btn-primary" id="next">${last ? esc(submitLabel) : "Continue"}</button></div>`;
+    cleanup = steps[i].render($(".step", $("#wz")), jump) || null;
+    $("#back").addEventListener("click", () => (i === 0 ? go("#/") : jump(i - 1)));
+    $("#next").addEventListener("click", async () => {
+      clearFieldErrors($("#wz")); $("#werr").innerHTML = "";
+      const err = steps[i].validate ? steps[i].validate($("#wz")) : null;
+      if (err) { $("#werr").innerHTML = `${ICON_SVG.bad}<span>${esc(err)}</span>`; return; }
+      if (last) {
+        setBusy($("#next"), true, "Submitting…");
+        try { await onSubmit(); }
+        catch (e) { if (e.message) $("#werr").innerHTML = `${ICON_SVG.bad}<span>${esc(e.message)}</span>`; }
+        setBusy($("#next"), false);
+      } else jump(i + 1);
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  draw();
+  return { destroy: () => cleanup && cleanup() };
+}
+
+function summaryHTML(sections) {
+  return `<div class="summary">${sections.map(s => `<section><h3><span>${esc(s.title)}</span>${s.step != null ? `<button type="button" class="btn btn-ghost btn-sm" data-goto="${s.step}">Edit</button>` : ""}</h3>
+    <dl>${s.rows.filter(r => r[1] !== "" && r[1] != null).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v?.__html ?? esc(v)}</dd>`).join("")}</dl></section>`).join("")}</div>`;
+}
+const html = s => ({ __html: s });
+const fmtDate = d => d ? new Date(d + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "";
+function friendlyDbError(e) {
+  const m = e?.message || "";
+  if (/duplicate/i.test(m)) return "You already submitted a similar report today. Check My reports.";
+  if (/rate_limit/i.test(m)) return "Too many reports recently. Try again shortly.";
+  if (/row-level security|jwt/i.test(m)) return "Session expired. Please sign in again.";
+  return `Couldn't save your report${m ? ` (${m})` : ""}. Try again.`;
+}
+function locationStep(S, what) {
+  const question = what === "lose" ? "Where did you last see it?" : "Where did you find it?";
+  return {
+    name: "Location",
+    render(el) {
+      S.loc = S.loc || { lat: null, lng: null, confirmed: false };
+      el.innerHTML = `<h3 class="step-q">${question}</h3><p class="step-sub">Drop a pin and confirm the spot.</p>
+        <div id="mp"></div>
+        <div class="grid-2" style="margin-top:18px"><div class="field"><label>Place <span class="hint">(optional)</span></label><input name="location_name" maxlength="160" placeholder="e.g. Central Library"></div>
+        <div class="field"><label>Floor or area <span class="hint">(optional)</span></label><input name="floor" maxlength="80" placeholder="e.g. 2nd floor"></div></div>
+        <div class="field" style="margin-bottom:0"><label>Location note <span class="hint">(optional)</span></label><textarea name="location_details" maxlength="400" placeholder="Nearby landmark or detail…"></textarea></div>`;
+      bind(el, S);
+      const m = MapPicker($("#mp", el), S.loc);
+      return () => m.destroy();
+    },
+    validate(wz) {
+      if (S.loc?.confirmed) return null;
+      $(".map-wrap", wz)?.classList.add("is-invalid");
+      return "Drop a pin on the map and tap Confirm location.";
+    },
+  };
+}
+const composeDetails = S => [S.floor && `Floor/area: ${S.floor}`, S.location_details].filter(Boolean).join("\n") || null;
+const nz = v => (v && String(v).trim() ? String(v).trim() : null);
+
+/* =====================================================================
+   MODULE: lost report flow
+   ===================================================================== */
+function LostFlow(root) {
+  if (!CONFIGURED) { root.innerHTML = `<div class="narrow">${notConfiguredNotice()}</div>`; return; }
+  const S = { category: "", item_name: "", brand: "", model: "", colour: "", description: "", distinctive_features: "",
+    photos: [], invoice: [], warranty: [], loc: { lat: null, lng: null, confirmed: false }, location_name: "", floor: "", location_details: "", date_lost: today(), time_lost: "" };
+
+  const steps = [
+    { name: "Item",
+      render(el) {
+        el.innerHTML = `<h3 class="step-q">What's missing?</h3><p class="step-sub">Choose a category and name the item.</p>${CAT_FIELD}
+          <div class="field"><label>Item name</label><input name="item_name" maxlength="120" placeholder="e.g. Wireless headphones" required></div>
+          <div class="details-group">
+            <div class="grid-2"><div class="field"><label>Brand <span class="hint">(optional)</span></label><input name="brand" maxlength="80"></div>
+            <div class="field"><label>Model <span class="hint">(optional)</span></label><input name="model" maxlength="80"></div></div>
+            <div class="field"><label>Colour <span class="hint">(optional)</span></label><input name="colour" maxlength="60" placeholder="e.g. Matte black"></div>
+            <div class="field"><label>Description <span class="hint">(optional)</span></label><textarea name="description" maxlength="2000" placeholder="Size, material, case or cover…"></textarea></div>
+            <div class="field" style="margin-bottom:0"><label>Distinctive marks <span class="hint">(scratches, stickers, engravings)</span></label><textarea name="distinctive_features" maxlength="1000"></textarea></div>
+          </div>`;
+        bind(el, S); categoryField(el, S);
+      },
+      validate(wz) {
+        if (!S.category) { $("[data-cats]", wz)?.classList.add("is-invalid"); return "Choose a category."; }
+        if (!S.item_name.trim()) { showFieldError($("[name=item_name]", wz), "Enter an item name."); return "Enter an item name."; }
+        return null;
+      } },
+    { name: "Photos",
+      render(el) {
+        el.innerHTML = `<h3 class="step-q">Add a photo.</h3><p class="step-sub">Optional. Kept private.</p>
+          <div class="field"><span class="label">Item photos</span><div id="fp1"></div></div>
+          <div class="grid-2"><div class="field"><span class="label">Invoice <span class="hint">(optional)</span></span><div id="fp2"></div></div>
+          <div class="field" style="margin-bottom:0"><span class="label">Warranty <span class="hint">(optional)</span></span><div id="fp3"></div></div></div>`;
+        FilePicker($("#fp1", el), S.photos, { max: 5, label: "Drop photos here", sub: "Up to 5 · JPG, PNG or WebP" });
+        FilePicker($("#fp2", el), S.invoice, { max: 1, docs: true, multiple: false, label: "Add invoice", sub: "Photo or PDF · max 5 MB" });
+        FilePicker($("#fp3", el), S.warranty, { max: 1, docs: true, multiple: false, label: "Add warranty", sub: "Photo or PDF · max 5 MB" });
+      } },
+    locationStep(S, "lose"),
+    { name: "Time",
+      render(el) {
+        el.innerHTML = `<h3 class="step-q">When did you lose it?</h3><p class="step-sub">An estimate is fine.</p>
+          <div class="grid-2"><div class="field"><label>Date</label><input type="date" name="date_lost" max="${today()}" required></div>
+          <div class="field" style="margin-bottom:0"><label>Time <span class="hint">(optional)</span></label><input type="time" name="time_lost"></div></div>`;
+        bind(el, S);
+      },
+      validate(wz) {
+        const d = $("[name=date_lost]", wz);
+        if (!S.date_lost) { showFieldError(d, "Choose a date."); return "Choose a date."; }
+        if (S.date_lost > today()) { showFieldError(d, "Date can't be in the future."); return "Date can't be in the future."; }
+        return null;
+      } },
+    { name: "Review",
+      render(el, jump) {
+        el.innerHTML = `<h3 class="step-q">Review</h3><p class="step-sub">Check details before submitting.</p>` + summaryHTML([
+          { title: "Item", step: 0, rows: [["Category", CATEGORIES[S.category]], ["Item", S.item_name], ["Brand", S.brand], ["Model", S.model], ["Colour", S.colour], ["Description", S.description], ["Marks", S.distinctive_features]] },
+          { title: "Evidence", step: 1, rows: [["Photos", S.photos.length ? html(`<div class="review-photos">${S.photos.map(p => `<img src="${p.url}" alt="">`).join("")}</div>`) : "None"],
+            ["Invoice", S.invoice.length ? S.invoice[0].name : "None"], ["Warranty", S.warranty.length ? S.warranty[0].name : "None"]] },
+          { title: "Location", step: 2, rows: [["Place", S.location_name], ["Floor", S.floor], ["Pin", `${S.loc.lat?.toFixed(5)}, ${S.loc.lng?.toFixed(5)}`], ["Notes", S.location_details]] },
+          { title: "Time", step: 3, rows: [["Date", fmtDate(S.date_lost)], ["Time", S.time_lost || "Not specified"]] }]);
+        $$("[data-goto]", el).forEach(b => b.addEventListener("click", () => jump(+b.dataset.goto)));
+      } },
+  ];
+  return Wizard(root, { title: "Lost item", steps, submitLabel: "Submit report", async onSubmit() {
+    const folder = uid().slice(0, 8), failed = [];
+    const up = async f => { try { return await uploadFile("lost-evidence", f, folder); } catch { failed.push(f.name); return null; } };
+    const refs = []; for (const p of S.photos) { const x = await up(p); if (x) refs.push(x); }
+    const inv = S.invoice[0] ? await up(S.invoice[0]) : null, war = S.warranty[0] ? await up(S.warranty[0]) : null;
+    if (failed.length && !(await confirmModal({ title: "Some files didn't upload", message: `${failed.join(", ")} failed to upload. Submit without them?`, confirmLabel: "Submit anyway" }))) {
+      throw new Error("Upload failed. Try again.");
+    }
+    const { data, error } = await sb.from("lost_reports").insert({
+      user_id: app.user.id, category: S.category, item_name: S.item_name.trim(), brand: nz(S.brand), model: nz(S.model), colour: nz(S.colour),
+      description: nz(S.description), distinctive_features: nz(S.distinctive_features), reference_images: refs, invoice_url: inv, warranty_url: war,
+      latitude: S.loc.lat, longitude: S.loc.lng, location_name: nz(S.location_name), location_details: composeDetails(S),
+      date_lost: S.date_lost, time_lost: S.time_lost || null }).select("id").single();
+    if (error) { console.error(error); throw new Error(friendlyDbError(error)); }
+    sessionStorage.setItem("lf_cat_" + data.id, S.category);
+    toast("Report submitted.", "ok");
+    go(`#/processing/lost/${data.id}`);
+  } });
+}
+route(/^\/lost$/, LostFlow, true);
+
+/* =====================================================================
+   MODULE: found report flow (photo → Gemini via Edge Function → editable)
+   ===================================================================== */
+function FoundFlow(root) {
+  if (!CONFIGURED) { root.innerHTML = `<div class="narrow">${notConfiguredNotice()}</div>`; return; }
+  const S = { photos: [], uploaded: [], uploadKey: "", analysis: null, state: "idle", msg: "", category: "", item_name: "", brand: "", model: "", colour: "",
+    description: "", distinctive_features: "", private_details: "", extra: "", loc: { lat: null, lng: null, confirmed: false }, location_name: "", floor: "", location_details: "", date_found: today(), time_found: "" };
+  const folder = uid().slice(0, 8);
+  const photoKey = () => S.photos.map(p => p.name + p.blob.size).join("|");
+
+  async function analyse() {
+    S.state = "running"; S.msg = ""; paint();
+    try {
+      if (S.uploadKey !== photoKey()) {
+        if (S.uploaded.length) await sb.storage.from("found-photos").remove(S.uploaded).catch(() => {});
+        S.uploaded = []; for (const p of S.photos) S.uploaded.push(await uploadFile("found-photos", p, folder));
+        S.uploadKey = photoKey();
+      }
+    } catch (e) { console.error(e); S.state = "idle"; S.msg = "Upload failed. Check your connection and try again."; return paint(); }
+    try {
+      const { analysis } = await callFn("analyze-photo", { paths: S.uploaded });
+      S.analysis = analysis; S.state = "done";
+      const f = analysis.suggested_form || {};
+      S.category = analysis.category || S.category; S.item_name = f.item_name || S.item_name; S.brand = f.brand || "";
+      S.model = f.model || ""; S.colour = f.colour || ""; S.description = f.description || ""; S.distinctive_features = f.distinctive_features || "";
+    } catch (e) {
+      S.state = "failed";
+      S.msg = e.code === "quota_exhausted" ? "Photo reading reached its daily limit. Your photos are saved — describe the item below."
+        : e.code === "ai_not_configured" ? "Photo reading isn't configured. Describe the item below."
+        : e.code === "rate_limited" ? e.message : "Couldn't read the photos. Describe the item below or try again.";
+    }
+    paint();
+  }
+  let stepEl = null;
+  function paint() { if (stepEl) steps[0].render(stepEl); }
+  const aiBox = a => {
+    const o = a.observed, seen = [["Type", o.product_type], ["Brand", o.brand], ["Model", o.model], ["Colour", o.colour], ["Material", o.material],
+      ["Logos", o.visible_logos.join(", ")], ["Marks", o.distinctive_characteristics.join(", ")], ["Damage", o.visible_damage.join(", ")], ["Other", o.other_features.join(", ")]].filter(x => x[1]);
+    return `<div class="ai-box"><b>Detected from photos</b> <span class="muted small">· Edit anything below</span>
+      ${seen.length ? `<ul>${seen.map(([k, v]) => `<li><span class="tag seen">Seen</span>${esc(k)}: ${esc(v)}</li>`).join("")}</ul>` : ""}
+      ${a.inferred.length ? `<ul>${a.inferred.map(i => `<li><span class="tag likely">Likely</span>${esc(i.field)}: ${esc(i.value)} <span class="muted">(${esc(i.confidence)})</span></li>`).join("")}</ul>` : ""}
+      ${a.unknown.length ? `<div class="small muted"><span class="tag unknown">Unknown</span>${esc(a.unknown.join(", "))}</div>` : ""}
+      ${a.contains_sensitive_text ? `<div class="small muted" style="margin-top:8px">Sensitive text detected in photo — kept private.</div>` : ""}</div>`;
+  };
+
+  const steps = [
+    { name: "Photo & item",
+      render(el) {
+        stepEl = el;
+        const showForm = S.state === "done" || S.state === "failed";
+        el.innerHTML = `<h3 class="step-q">Add a photo.</h3><p class="step-sub">Photos stay private and are never shown to claimants.</p>
+          <div id="fp"></div>
+          ${S.msg ? `<div style="margin-top:14px">${noticeHTML(S.state === "failed" ? "warn" : "bad", esc(S.msg))}</div>` : ""}
+          <div style="margin-top:14px"><button type="button" class="btn ${showForm ? "" : "btn-primary"}" id="an" ${S.photos.length && S.state !== "running" ? "" : "disabled"}>${S.state === "running" ? '<span class="spinner"></span> Reading photos…' : showForm ? "Read photos again" : "Upload & read photos"}</button></div>
+          ${showForm ? `<div class="details-group">${S.analysis ? aiBox(S.analysis) : ""}${CAT_FIELD}
+            <div class="field"><label>Item name</label><input name="item_name" maxlength="120" required></div>
+            <div class="grid-2"><div class="field"><label>Brand <span class="hint">(optional)</span></label><input name="brand" maxlength="80"></div><div class="field"><label>Model <span class="hint">(optional)</span></label><input name="model" maxlength="80"></div></div>
+            <div class="field"><label>Colour</label><input name="colour" maxlength="60"></div>
+            <div class="field"><label>Description</label><textarea name="description" maxlength="1500"></textarea></div>
+            <div class="field"><label>Distinctive marks</label><textarea name="distinctive_features" maxlength="1000"></textarea></div>
+            <div class="field" style="margin-bottom:0"><label>Private check details <span class="hint">(serial, hidden mark, contents)</span></label>
+              <textarea name="private_details" maxlength="1000" placeholder="Used only to verify ownership."></textarea></div></div>` : ""}`;
+        FilePicker($("#fp", el), S.photos, { max: 4, label: "Drop photos here", sub: "Up to 4 · JPG, PNG or WebP" });
+        $("#fp", el).addEventListener("filechange", () => { $("#an", el).disabled = !S.photos.length || S.state === "running"; });
+        $("#an", el).addEventListener("click", analyse);
+        if (showForm) { bind(el, S); categoryField(el, S); }
+      },
+      validate(wz) {
+        if (!S.uploaded.length || S.uploadKey !== photoKey()) return "Upload and read your photos first.";
+        if (!S.category) { $("[data-cats]", wz)?.classList.add("is-invalid"); return "Choose a category."; }
+        if (!S.item_name.trim()) { showFieldError($("[name=item_name]", wz), "Enter an item name."); return "Enter an item name."; }
+        return null;
+      } },
+    locationStep(S, "find"),
+    { name: "Time",
+      render(el) {
+        el.innerHTML = `<h3 class="step-q">When did you find it?</h3><p class="step-sub">Add an optional note if helpful.</p>
+          <div class="grid-2"><div class="field"><label>Date</label><input type="date" name="date_found" max="${today()}" required></div>
+          <div class="field"><label>Time <span class="hint">(optional)</span></label><input type="time" name="time_found"></div></div>
+          <div class="field" style="margin-bottom:0"><label>Condition or note <span class="hint">(optional)</span></label><textarea name="extra" maxlength="500" placeholder="Where it was left, condition…"></textarea></div>`;
+        bind(el, S);
+      },
+      validate(wz) {
+        const d = $("[name=date_found]", wz);
+        if (!S.date_found) { showFieldError(d, "Choose a date."); return "Choose a date."; }
+        if (S.date_found > today()) { showFieldError(d, "Date can't be in the future."); return "Date can't be in the future."; }
+        return null;
+      } },
+    { name: "Review",
+      render(el, jump) {
+        el.innerHTML = `<h3 class="step-q">Review</h3><p class="step-sub">Saved privately. Only a limited summary is shared on a match.</p>` + summaryHTML([
+          { title: "Item", step: 0, rows: [["Photos", html(`<div class="review-photos">${S.photos.map(p => `<img src="${p.url}" alt="">`).join("")}</div>`)], ["Category", CATEGORIES[S.category]], ["Item", S.item_name], ["Brand", S.brand], ["Model", S.model], ["Colour", S.colour], ["Description", S.description], ["Marks", S.distinctive_features], ["Private", S.private_details ? "Added" : ""]] },
+          { title: "Location", step: 1, rows: [["Place", S.location_name], ["Floor", S.floor], ["Pin", `${S.loc.lat?.toFixed(5)}, ${S.loc.lng?.toFixed(5)}`], ["Notes", S.location_details]] },
+          { title: "Time", step: 2, rows: [["Date", fmtDate(S.date_found)], ["Time", S.time_found || "Not specified"], ["Note", S.extra]] }]);
+        $$("[data-goto]", el).forEach(b => b.addEventListener("click", () => jump(+b.dataset.goto)));
+      } },
+  ];
+  return Wizard(root, { title: "Found item", steps, submitLabel: "Submit report", async onSubmit() {
+    const { data, error } = await sb.from("found_reports").insert({
+      user_id: app.user.id, category: S.category, item_name: S.item_name.trim(), ai_analysis: S.analysis, brand: nz(S.brand), model: nz(S.model), colour: nz(S.colour),
+      description: nz([S.description, S.extra].filter(Boolean).join("\n")), distinctive_features: nz(S.distinctive_features), private_details: nz(S.private_details),
+      private_images: S.uploaded, latitude: S.loc.lat, longitude: S.loc.lng, location_name: nz(S.location_name), location_details: composeDetails(S),
+      date_found: S.date_found, time_found: S.time_found || null }).select("id").single();
+    if (error) { console.error(error); throw new Error(friendlyDbError(error)); }
+    sessionStorage.setItem("lf_cat_" + data.id, S.category);
+    toast("Report submitted.", "ok");
+    go(`#/processing/found/${data.id}`);
+  } });
+}
+route(/^\/found$/, FoundFlow, true);
+</script>
+<script>
+/* =====================================================================
+   MODULE: processing screen (min. 5 s, never fakes completion)
+   ===================================================================== */
+const STAGES = [
+  "Understanding your item",
+  "Looking through the details",
+  "Checking nearby reports",
+  "Comparing possible matches",
+  "Almost there"
+];
+const SEARCH_NODES = [
+  { x: 64, y: 50, cls: "", at: 1 },
+  { x: 274, y: 46, cls: "is-olive", at: 2 },
+  { x: 282, y: 162, cls: "", at: 2 },
+  { x: 62, y: 164, cls: "is-olive", at: 3 }
+];
+
+async function Processing(root, [type, id]) {
+  let alive = true, idx = 0, timer = null, waitTimer = null;
+  const started = Date.now();
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let cat = sessionStorage.getItem("lf_cat_" + id) || "";
+  if (!cat && sb) {
+    sb.from(type === "lost" ? "lost_reports" : "found_reports").select("category").eq("id", id).maybeSingle()
+      .then(({ data }) => {
+        if (!alive || !data?.category) return;
+        const c = $(".search-center", root);
+        if (c) c.innerHTML = catIcon(data.category, 24);
+      }).catch(() => {});
+  }
+
+  const pinSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>';
+  const lensSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+
+  root.innerHTML = `<div class="proc narrow">
+    <div class="glass proc-card">
+      <div class="search-stage" id="stage-vis" aria-hidden="true">
+        <div class="search-grid"></div>
+        <div class="search-sweep"></div>
+        <div class="search-pulse"></div>
+        <div class="search-pulse p2"></div>
+        <svg class="search-lines" viewBox="0 0 340 216" preserveAspectRatio="none">
+          ${SEARCH_NODES.map((n, i) => `<path class="conn-line" data-line="${i}" d="M 170 108 Q ${(170 + n.x) / 2} ${i % 2 ? n.y : 108} ${n.x} ${n.y}"/>`).join("")}
+        </svg>
+        ${SEARCH_NODES.map((n, i) => `<div class="loc-node ${n.cls}" data-node="${i}" style="left:${(n.x / 340) * 100}%;top:${(n.y / 216) * 100}%">
+          <div class="loc-pin">${pinSvg}</div>
+          <span class="loc-pip">✓</span>
+        </div>`).join("")}
+        <div class="search-center">${catIcon(cat || "other", 24)}</div>
+        <div class="search-lens">${lensSvg}</div>
+      </div>
+
+      <h2>Searching quietly</h2>
+      <p class="muted small" id="proc-sub">Your report is saved. We're looking for possible matches.</p>
+
+      <div class="stage-live" aria-live="polite">
+        <span class="stage-msg" id="stage-msg">${esc(STAGES[0])}</span>
+      </div>
+
+      <div class="stage-progress" id="stage-pg" aria-hidden="true">
+        ${STAGES.map((_, n) => `<i data-p="${n}" class="${n === 0 ? "now" : ""}"></i>`).join("")}
+      </div>
+      <div class="stage-step-label" id="stage-step">Step 1 of ${STAGES.length}</div>
+    </div>
+  </div>`;
+
+  const msgEl = $("#stage-msg", root);
+  const subEl = $("#proc-sub", root);
+  const stepEl = $("#stage-step", root);
+  const visEl = $("#stage-vis", root);
+
+  function setStage(nextIdx, animateText = true) {
+    idx = Math.max(0, Math.min(STAGES.length - 1, nextIdx));
+    $$("#stage-pg i", root).forEach((bar, n) => {
+      bar.className = n < idx ? "done" : n === idx ? "now" : "";
+    });
+    if (stepEl) stepEl.textContent = `Step ${idx + 1} of ${STAGES.length}`;
+
+    // Reveal markers, connecting lines, and progressive match indicators as stages progress
+    SEARCH_NODES.forEach((n, i) => {
+      const node = $(`[data-node="${i}"]`, root);
+      const line = $(`[data-line="${i}"]`, root);
+      const show = idx >= n.at;
+      const evaluated = idx >= 3 && i < idx;
+      if (node) {
+        node.classList.toggle("is-visible", show);
+        node.classList.toggle("has-signal", evaluated);
+      }
+      if (line) {
+        line.classList.toggle("is-visible", show);
+        line.classList.toggle("is-evaluated", evaluated);
+      }
+    });
+
+    if (!msgEl) return;
+    const text = STAGES[idx];
+    if (!animateText || reducedMotion) {
+      msgEl.textContent = text;
+      return;
+    }
+    msgEl.classList.add("is-fading");
+    setTimeout(() => {
+      if (!alive || !msgEl) return;
+      msgEl.textContent = text;
+      msgEl.classList.remove("is-fading");
+    }, 180);
+  }
+
+  setStage(0, false);
+  timer = setInterval(() => {
+    if (!alive) return;
+    if (idx < STAGES.length - 1) setStage(idx + 1, true);
+  }, 1000);
+
+  waitTimer = setTimeout(() => {
+    if (alive && subEl) {
+      subEl.textContent = "Still comparing nearby reports — thank you for your patience.";
+    }
+  }, 6500);
+
+  const cleanup = { destroy() { alive = false; clearInterval(timer); clearTimeout(waitTimer); } };
+
+  (async () => {
+    let result = null, error = null;
+    for (let tries = 0; tries < 20 && alive; tries++) {
+      try {
+        result = await callFn("process-report", { type, id });
+        if (result.state === "in_progress") { await sleep(3000); result = null; continue; }
+        break;
+      } catch (e) { error = e; break; }
+    }
+    const remaining = Math.max(0, 5000 - (Date.now() - started));
+    if (remaining > 0) await sleep(remaining);
+    clearInterval(timer);
+    clearTimeout(waitTimer);
+    if (!alive) return;
+
+    if (error || !result) {
+      const extra = error?.code === "rate_limited" ? error.message
+        : error?.code === "unauthenticated" ? "Session expired. Please sign in again."
+        : error?.message || "";
+      root.innerHTML = `<div class="narrow proc"><div class="glass proc-card">
+        <h2>We couldn't finish the search. Your report is safe. Try again.</h2>
+        ${extra ? `<p class="muted small" style="margin:10px 0 22px">${esc(extra)}</p>` : `<p class="muted small" style="margin:10px 0 22px">Your details are saved in your account.</p>`}
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+          <button class="btn btn-primary" id="rt">Try again</button>
+          <a class="btn" href="#/dashboard">My reports</a>
+        </div></div></div>`;
+      $("#rt").addEventListener("click", () => render());
+      return;
+    }
+
+    sessionStorage.setItem("lf_res_" + id, JSON.stringify({ ai_error: result.ai_error || null, emails: result.emails || {} }));
+
+    // Settle visual cleanly and show exact outcome copy before transitioning
+    $$("#stage-pg i", root).forEach(bar => { bar.className = "done"; });
+    SEARCH_NODES.forEach((_, i) => {
+      $(`[data-node="${i}"]`, root)?.classList.add("is-visible");
+      $(`[data-line="${i}"]`, root)?.classList.add("is-visible");
+      if (result.total > 0 && i < 2) $(`[data-node="${i}"]`, root)?.classList.add("has-signal");
+    });
+    visEl?.classList.add("is-complete");
+    if (msgEl) {
+      msgEl.className = "stage-msg stage-outcome";
+      msgEl.textContent = result.total > 0 ? "Found a few possibilities." : "Nothing matching just yet.";
+    }
+    if (stepEl) stepEl.textContent = "Complete";
+    if (subEl) subEl.textContent = "Preparing your results…";
+
+    await sleep(reducedMotion ? 320 : 850);
+    if (!alive) return;
+    $(".proc", root)?.classList.add("is-leaving");
+    await sleep(reducedMotion ? 60 : 300);
+    if (alive) go(`#/results/${type}/${id}`);
+  })();
+  return cleanup;
+}
+route(/^\/processing\/(lost|found)\/([0-9a-f-]{36})$/, Processing, true);
+
+/* =====================================================================
+   MODULE: results & match cards
+   ===================================================================== */
+const CLASS_LABEL = { strong: "Strong match", possible: "Possible match", weak: "Weak match" };
+const CLASS_BADGE = { strong: "ok", possible: "warn", weak: "" };
+function matchCard(m, type, compact) {
+  const s = (type === "lost" ? m.found_summary : m.lost_summary) || {};
+  const cls = m.classification || "weak";
+  const label = CLASS_LABEL[cls] || "Match";
+  const title = type === "lost" ? `${s.title || "Item"}${s.brand ? ` · ${s.brand}` : ""}` : `Looking for a ${String(s.title || "item").toLowerCase()}${s.brand ? ` (${s.brand})` : ""}`;
+  const reasons = (m.reasons || []).slice(0, compact ? 1 : 3);
+  return `<article class="card match-card lift">
+    <div class="match-visual ${esc(cls)}">
+      <div class="match-icon">${catIcon(s.category, 20)}</div>
+      <div>
+        <div class="match-pct">${Math.round(m.final_score)}%</div>
+        <div class="small muted" style="font-size:.74rem">score</div>
+      </div>
+    </div>
+    <div class="match-body">
+      <div>
+        <div class="match-top">
+          <div>
+            <span class="badge ${CLASS_BADGE[cls] || ""}">${esc(label)}</span>
+            ${m.ai_pending ? `<span class="badge warn" style="margin-left:4px">AI pending</span>` : ""}
+            <h3 style="margin:8px 0 3px">${esc(title)}</h3>
+          </div>
+        </div>
+        <div class="match-meta">
+          <span>${esc(s.category_label || CATEGORIES[s.category] || "Item")}</span>
+          <span>·</span>
+          <span>${esc(s.distance_band || "Area hidden")}</span>
+          ${s.colour ? `<span>·</span><span>${esc(s.colour)}</span>` : ""}
+        </div>
+        ${!compact && reasons.length ? `<ul class="match-why" style="margin-top:8px">${reasons.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
+        ${!compact && m.ai_explanation ? `<p class="small muted" style="margin:6px 0 0">${esc(m.ai_explanation)}</p>` : ""}
+      </div>
+      <div class="match-actions">
+        <span class="small muted">${type === "lost" ? "Found item" : "Lost report"}</span>
+        <a class="btn btn-sm ${cls === "strong" ? "btn-primary" : ""}" href="#/match/${m.id}">Review match</a>
+      </div>
+    </div>
+  </article>`;
+}
+async function Results(root, [type, id]) {
+  const table = type === "lost" ? "lost_reports" : "found_reports", col = type === "lost" ? "lost_report_id" : "found_report_id";
+  const [{ data: report }, { data: ms }] = await Promise.all([
+    sb.from(table).select("id,report_code,item_name,status,ai_status").eq("id", id).maybeSingle(),
+    sb.from("matches").select("*").eq(col, id).neq("status", "dismissed").order("final_score", { ascending: false })]);
+  if (!report) throw new Error("Report not found.");
+  const info = JSON.parse(sessionStorage.getItem("lf_res_" + id) || "{}");
+  const emailNote = info.emails && Object.values(info.emails).includes("not_configured") ? `<p class="small muted">Email notifications aren't configured yet.</p>` :
+    info.emails && Object.values(info.emails).includes("failed") ? `<p class="small muted">Couldn't send confirmation email. Your report is saved.</p>` : "";
+  const aiMsg = info.ai_error === "quota_exhausted" ? "AI comparison hit its daily limit"
+    : info.ai_error === "ai_not_configured" ? "AI comparison isn't configured" : "AI comparison didn't finish";
+  root.innerHTML = `<div class="narrow">
+    <h2>${ms?.length ? "Found a few possibilities." : "Nothing matching just yet."}</h2>
+    <p class="muted small" style="margin-bottom:20px">${esc(report.report_code)} · ${esc(report.item_name)}</p>
+    ${report.ai_status === "failed" ? noticeHTML("warn", `<b>${esc(aiMsg)}.</b> Matched using basic attributes. <a href="#/processing/${type}/${id}" style="margin-left:6px;font-weight:600">Retry</a>`) : ""}
+    ${ms?.length ? ms.map(m => matchCard(m, type)).join("") + `<p class="small muted">Scores are suggestions. Verification is required before handover.</p>`
+      : `<div class="card"><p class="muted" style="margin:0">Report saved. We'll keep checking as new items arrive.</p></div>`}
+    ${emailNote}<div style="margin-top:20px"><a class="btn ${ms?.length ? "" : "btn-primary"}" href="#/dashboard">My reports</a></div></div>`;
+}
+route(/^\/results\/(lost|found)\/([0-9a-f-]{36})$/, Results, true);
+
+/* =====================================================================
+   MODULE: match view + ownership verification + recovery
+   ===================================================================== */
+async function MatchView(root, [mid]) {
+  const { data: m } = await sb.from("matches").select("*").eq("id", mid).maybeSingle();
+  if (!m) throw new Error("Match not found.");
+  const { data: mine } = await sb.from("lost_reports").select("id,item_name,report_code").eq("id", m.lost_report_id).maybeSingle();
+  const role = mine ? "claimant" : "finder";
+  const type = role === "claimant" ? "lost" : "found", myReportId = role === "claimant" ? m.lost_report_id : m.found_report_id;
+  const found = role === "finder" ? (await sb.from("found_reports").select("item_name,private_details,distinctive_features,brand,model,report_code").eq("id", m.found_report_id).single()).data : null;
+  const { data: v } = await sb.from("verification").select("*").eq("match_id", m.id).maybeSingle();
+  const s = (role === "claimant" ? m.found_summary : m.lost_summary) || {};
+  const myConfirmed = role === "claimant" ? m.lost_confirmed : m.found_confirmed, theirConfirmed = role === "claimant" ? m.found_confirmed : m.lost_confirmed;
+  const cls = m.classification || "weak";
+
+  const act = async (btn, label, body, okMsg) => {
+    setBusy(btn, true, label);
+    try {
+      const r = await callFn("recovery", { match_id: m.id, ...body });
+      if (r?.recovered) toast("Marked as recovered.", "ok");
+      else if (okMsg) toast(okMsg, "ok");
+      if (r?.email_status === "failed") toast("Saved, though the notification email couldn't be sent.", "warn");
+      render();
+    } catch (e) {
+      toast(e.message || "Something went wrong.", "bad");
+      if (e.code === "bad_state" || e.status === 409) render();
+      else setBusy(btn, false);
+    }
+  };
+
+  let verifyHTML = "";
+  if (m.status === "recovered") verifyHTML = noticeHTML("ok", `<b>Recovered.</b> Both parties confirmed the handover.`);
+  else if (role === "claimant") {
+    if (!v) verifyHTML = `<h3>Verify ownership</h3><p class="muted small">Answer a few private questions so the finder can confirm it's yours.</p><button class="btn btn-primary" id="sv">Start verification</button>`;
+    else if (v.verification_status === "questions_issued") verifyHTML = `<h3>Answer verification questions</h3><p class="muted small">Answer from memory. Skip anything you're unsure of.</p>
+      <form id="ans" novalidate>${v.questions.map(q => `<div class="q"><div class="qt">${esc(q.text)}</div><textarea data-q="${esc(q.id)}" maxlength="500"></textarea></div>`).join("")}
+      <button class="btn btn-primary">Send answers</button></form>`;
+    else if (v.verification_status === "answers_submitted") verifyHTML = noticeHTML("", `Answers sent. Waiting for the finder's review.`);
+    else if (v.verification_status === "rejected") verifyHTML = noticeHTML("bad", `<b>Ownership not confirmed.</b>${v.finder_note ? `<br>${esc(v.finder_note)}` : ""}`);
+    else if (v.verification_status === "verified") verifyHTML = `${noticeHTML("ok", `<b>Ownership verified.</b>`)}
+      ${v.finder_note ? `<h3>Note from finder</h3><div class="answer">${esc(v.finder_note)}</div>` : ""}
+      ${v.finder_contact ? `<p class="small">Finder's email: <b>${esc(v.finder_contact)}</b></p>` : `<p class="small muted">Use the note above to coordinate handover.</p>`}
+      ${myConfirmed ? noticeHTML("", `You confirmed recovery.${theirConfirmed ? "" : " Waiting for finder."}`) : `<button class="btn btn-primary" id="rc">Confirm I got it back</button>`}`;
+  } else {
+    if (!v) verifyHTML = noticeHTML("", `No verification requests yet. You'll be notified by email if someone claims this item.`);
+    else if (v.verification_status === "questions_issued") verifyHTML = noticeHTML("", `A claimant started verification and hasn't replied yet.`);
+    else if (v.verification_status === "answers_submitted") verifyHTML = `<h3>Review claim</h3><p class="muted small">Compare their answers with your private notes.</p>
+      ${v.questions.map(q => `<div class="q"><div class="qt">${esc(q.text)}</div><div class="answer">${esc(v.claimant_answers?.[q.id] || "— no answer —")}</div></div>`).join("")}
+      <div class="card" style="background:var(--surface-2);margin-bottom:16px;padding:14px"><div class="label">Your private notes</div><div class="small">${esc(found?.private_details || "—")}${found?.distinctive_features ? `<br>${esc(found.distinctive_features)}` : ""}</div></div>
+      <div class="field"><label>Handover note <span class="hint">(optional)</span></label><textarea id="note" maxlength="400" placeholder="Where or when to meet…"></textarea></div>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:.9rem"><input type="checkbox" id="share" style="width:auto;min-height:0;margin-top:4px"> Share my email (${esc(app.user.email)}) if approved</label>
+      <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap"><button class="btn btn-primary" id="ap">Approve ownership</button><button class="btn btn-danger" id="rj">Decline</button></div>`;
+    else if (v.verification_status === "rejected") verifyHTML = noticeHTML("", `You declined this claim.`);
+    else if (v.verification_status === "verified") verifyHTML = `${noticeHTML("ok", `<b>Claim approved.</b>`)}
+      ${myConfirmed ? noticeHTML("", `Handover confirmed.${theirConfirmed ? "" : " Waiting for owner."}`) : `<button class="btn btn-primary" id="rc">Confirm handover</button>`}`;
+  }
+
+  root.innerHTML = `<div class="narrow"><p style="margin-bottom:14px"><a class="small" href="#/report/${type}/${myReportId}">← Back to report</a></p>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap">
+        <div>
+          <span class="badge ${CLASS_BADGE[cls] || ""}">${esc(CLASS_LABEL[cls] || "Match")}</span>
+          <h2 style="margin:8px 0 4px">${role === "claimant" ? esc(`${s.title || "Item"}${s.brand ? " · " + s.brand : ""}`) : esc(`Someone lost a ${String(s.title || "item").toLowerCase()}`)}</h2>
+          <div class="muted small">${role === "claimant" ? "Found item" : "Lost report"} · ${esc(s.distance_band || "")}</div>
+        </div>
+        <div style="min-width:104px;text-align:right">
+          <div class="big-score">${Math.round(m.final_score)}%</div>
+          <div class="bar-bg ${esc(cls)}"><i style="width:${Math.round(m.final_score)}%"></i></div>
+        </div>
+      </div>
+      <h3 style="margin-top:20px">Why it matches</h3>
+      <ul style="margin:0 0 10px;padding-left:18px;font-size:.92rem;color:var(--ink-2)">${(m.reasons || []).map(r => `<li>${esc(r)}</li>`).join("")}</ul>
+      ${m.ai_explanation ? `<p class="small muted">${esc(m.ai_explanation)}</p>` : ""}
+      ${m.ai_pending ? noticeHTML("warn", `AI check pending — score is based on basic attributes.`) : ""}
+      <p class="small muted" style="margin:0">Photos, serials, exact location, and emails stay private.</p>
+    </div>
+    <div class="glass" style="margin-top:16px;padding:clamp(18px,3vw,26px)">${verifyHTML}</div></div>`;
+
+  $("#sv")?.addEventListener("click", e => act(e.currentTarget, "Preparing…", { action: "request_verification" }));
+  $("#ans")?.addEventListener("submit", e => {
+    e.preventDefault(); clearFieldErrors(root);
+    const answers = {}; $$("[data-q]", root).forEach(t => { if (t.value.trim()) answers[t.dataset.q] = t.value.trim(); });
+    if (!Object.keys(answers).length) {
+      showFieldError($("[data-q]", root), "Answer at least one question.");
+      return toast("Answer at least one question.", "bad");
+    }
+    act($("#ans button"), "Sending…", { action: "submit_answers", answers }, "Answers sent.");
+  });
+  $("#ap")?.addEventListener("click", e => act(e.currentTarget, "Saving…", { action: "review_claim", decision: "approve", note: $("#note").value, share_contact: $("#share").checked }, "Claim approved."));
+  $("#rj")?.addEventListener("click", async e => {
+    const btn = e.currentTarget;
+    if (await confirmModal({ title: "Decline this claim?", message: "The claimant will be notified that ownership wasn't confirmed.", confirmLabel: "Decline", danger: true })) {
+      act(btn, "Saving…", { action: "review_claim", decision: "reject", note: $("#note").value }, "Claim declined.");
+    }
+  });
+  $("#rc")?.addEventListener("click", async e => {
+    const btn = e.currentTarget;
+    if (await confirmModal({ title: "Confirm handover?", message: "Confirm the item has been returned to its owner. This is final.", confirmLabel: "Confirm handover" })) {
+      act(btn, "Saving…", { action: "confirm_recovery" }, "Recovery confirmed.");
+    }
+  });
+}
+route(/^\/match\/([0-9a-f-]{36})$/, MatchView, true);
+
+/* =====================================================================
+   MODULE: dashboard (personal item-tracking space)
+   ===================================================================== */
+const NOTE_LABEL = {
+  report_submitted: "Report received",
+  potential_match: "Potential match",
+  potential_match_lost: "Potential match",
+  potential_match_found: "Potential match",
+  ownership_verification: "Ownership verification",
+  verification_requested: "Verification requested",
+  verification_updated: "Verification update",
+  item_recovered: "Item recovered"
+};
+const DELIVERY = { sent: "Sent", failed: "Failed", not_configured: "Email off", skipped: "Skipped" };
+async function Dashboard(root) {
+  root.innerHTML = `<div class="skel" style="height:36px;width:180px"></div><div class="skel" style="height:76px;margin-top:20px"></div><div class="skel" style="height:76px"></div>`;
+  const [lost, found, ms, notes] = await Promise.all([
+    sb.from("lost_reports").select("id,report_code,item_name,category,status,date_lost,created_at,ai_status").order("created_at", { ascending: false }),
+    sb.from("found_reports").select("id,report_code,item_name,category,status,date_found,created_at,ai_status").order("created_at", { ascending: false }),
+    sb.from("matches").select("id,lost_report_id,found_report_id,status"),
+    sb.from("notifications").select("notification_type,delivery_status,created_at").order("created_at", { ascending: false }).limit(5)]);
+  if (lost.error || found.error) throw new Error("Couldn't load your reports. Refresh to try again.");
+  const reports = [...lost.data.map(r => ({ ...r, type: "lost", date: r.date_lost })), ...found.data.map(r => ({ ...r, type: "found", date: r.date_found }))].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const matches = ms.data || [], count = r => matches.filter(m => (m.lost_report_id === r.id || m.found_report_id === r.id) && m.status !== "dismissed").length;
+  const filters = [
+    ["all", reports.length, "All"],
+    ["lost", lost.data.length, "Lost"],
+    ["found", found.data.length, "Found"],
+    ["potential", reports.filter(r => r.status === "potential_match").length, "Matches"],
+    ["pending", reports.filter(r => ["verification_pending", "verified"].includes(r.status)).length, "Verification"],
+    ["recovered", reports.filter(r => r.status === "recovered").length, "Recovered"]
+  ];
+  let filter = "all";
+  const pass = r => filter === "all" || filter === r.type || (filter === "potential" && r.status === "potential_match") ||
+    (filter === "pending" && ["verification_pending", "verified"].includes(r.status)) || (filter === "recovered" && r.status === "recovered");
+  function draw() {
+    const list = reports.filter(pass);
+    root.innerHTML = `<div class="toolbar">
+        <div><h2 style="margin:0">My reports</h2></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-primary btn-sm" href="#/lost">I lost something</a><a class="btn btn-glass btn-sm" href="#/found">I found something</a></div>
+      </div>
+      <div class="seg" role="tablist" aria-label="Filter reports">${filters.map(([k, n, l]) => `<button type="button" data-f="${k}" aria-pressed="${filter === k}"><span>${l}</span><span class="cnt">${n}</span></button>`).join("")}</div>
+      ${list.length ? `<div class="rows">${list.map(r => `<a class="row" href="#/report/${r.type}/${r.id}">
+        <div class="row-icon ${r.type}">${catIcon(r.category, 18)}</div>
+        <div><div class="t">${esc(r.item_name)}</div>
+          <div class="meta">${r.type === "lost" ? "Lost" : "Found"} ${esc(fmtDate(r.date))} · ${esc(r.report_code)}${count(r) ? ` · ${count(r)} match${count(r) > 1 ? "es" : ""}` : ""}${r.ai_status === "failed" ? " · AI pending" : ""}</div></div>
+        <div>${statusBadge(r.status)}</div></a>`).join("")}</div>`
+      : `<div class="empty card">${reports.length ? "No reports in this view." : "No reports yet."}<br>${reports.length ? "" : `<a class="btn btn-primary btn-sm" style="margin-top:14px" href="#/lost">Report a lost item</a>`}</div>`}
+      <div class="glass svc-bar">
+        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center">
+          <span>Email updates · <span id="svc">Checking status…</span></span>
+          ${notes.data?.length ? `<span class="small">Latest: ${esc(NOTE_LABEL[notes.data[0].notification_type] || notes.data[0].notification_type)} (${esc(DELIVERY[notes.data[0].delivery_status] || notes.data[0].delivery_status)})</span>` : ""}
+        </div>
+      </div>`;
+    $$("[data-f]", root).forEach(b => b.addEventListener("click", () => { filter = b.dataset.f; draw(); }));
+    callFn("recovery", { action: "status" }).then(s => {
+      const el = $("#svc", root); if (!el) return;
+      el.innerHTML = `Email: <b>${s.email ? "ready" : "off"}</b> · AI: <b>${s.gemini ? "ready" : "off"}</b>`;
+    }).catch(() => { const el = $("#svc", root); if (el) el.textContent = "Status unavailable"; });
+  }
+  draw();
+}
+route(/^\/dashboard$/, Dashboard, true);
+
+/* =====================================================================
+   MODULE: report detail (view, edit permitted fields, matches, close)
+   ===================================================================== */
+async function ReportView(root, [type, id]) {
+  const table = type === "lost" ? "lost_reports" : "found_reports", col = type === "lost" ? "lost_report_id" : "found_report_id";
+  const [{ data: r }, { data: ms }] = await Promise.all([
+    sb.from(table).select("*").eq("id", id).maybeSingle(),
+    sb.from("matches").select("*").eq(col, id).neq("status", "dismissed").order("final_score", { ascending: false })]);
+  if (!r) throw new Error("Report not found.");
+  const bucket = type === "lost" ? "lost-evidence" : "found-photos";
+  const imgs = (type === "lost" ? r.reference_images : r.private_images) || [];
+  const urls = (await Promise.all(imgs.filter(p => !p.endsWith(".pdf")).map(p => signedUrl(bucket, p)))).filter(Boolean);
+  const open = !["recovered", "closed"].includes(r.status);
+  const date = type === "lost" ? r.date_lost : r.date_found, time = type === "lost" ? r.time_lost : r.time_found;
+  const HELP = { submitted: "Report saved.", analysing: "Checking for matches.", searching: "No close matches yet — still searching.",
+    potential_match: "Potential match found below.", verification_pending: "Verification in progress.", verified: "Ownership verified. Confirm handover once complete.", recovered: "Item recovered.", closed: "Report closed." };
+  let editing = false;
+  const details = () => summaryHTML([
+    { title: "Item", rows: [["Category", CATEGORIES[r.category]], ["Brand", r.brand], ["Model", r.model], ["Colour", r.colour], ["Description", r.description], ["Marks", r.distinctive_features], ["Private", type === "found" ? r.private_details : ""]] },
+    { title: "Location & time", rows: [["Place", r.location_name], ["Notes", r.location_details], ["Date", fmtDate(date)], ["Time", time ? time.slice(0, 5) : ""]] },
+    { title: "Evidence", rows: [["Photos", urls.length ? html(`<div class="review-photos">${urls.map(u => `<img src="${u}" alt="">`).join("")}</div>`) : "None"],
+      ...(type === "lost" ? [["Invoice", r.invoice_url ? "Attached" : "None"], ["Warranty", r.warranty_url ? "Attached" : "None"]] : [])] }]);
+  const editForm = () => {
+    const f = (n, l, t = "input") => `<div class="field"><label>${l}</label>${t === "input" ? `<input name="${n}" value="${esc(r[n] ?? "")}">` : `<textarea name="${n}">${esc(r[n] ?? "")}</textarea>`}</div>`;
+    return `<h3>Edit details</h3><form id="ef" novalidate>${f("item_name", "Item name")}<div class="grid-2">${f("brand", "Brand")}${f("model", "Model")}</div>${f("colour", "Colour")}${f("description", "Description", "t")}${f("distinctive_features", "Distinctive marks", "t")}
+      ${type === "found" ? f("private_details", "Private details", "t") : ""}${f("location_name", "Place")}${f("location_details", "Location notes", "t")}
+      <div class="wiz-actions"><button type="button" class="btn" id="cx">Cancel</button><button class="btn btn-primary">Save</button></div></form>
+      <p class="small muted" style="margin:12px 0 0">Category, map pin, date, and photos cannot be edited.</p>`;
+  };
+  function draw() {
+    root.innerHTML = `<div class="narrow"><p style="margin-bottom:14px"><a class="small" href="#/dashboard">← My reports</a></p>
+      <div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="badge">${type === "lost" ? "Lost" : "Found"}</span> ${statusBadge(r.status)}</div>
+        <h2 style="margin:10px 0 4px">${esc(r.item_name)}</h2>
+        <div class="muted small">${esc(r.report_code)} · ${new Date(r.created_at).toLocaleDateString()}</div>
+        <p class="small muted" style="margin:12px 0 14px">${esc(HELP[r.status] || "")}</p>
+        ${r.ai_status === "failed" ? noticeHTML("warn", `AI check pending. <a href="#/processing/${type}/${id}" style="margin-left:6px;font-weight:600">Retry</a>`) : ""}
+        ${open ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-sm" id="ed">Edit</button><a class="btn btn-sm" href="#/processing/${type}/${id}">Re-check matches</a><button class="btn btn-sm btn-danger" id="cl">Close</button></div>` : ""}</div>
+      <h3 style="margin:24px 0 12px">Matches</h3>
+      ${ms?.length ? ms.map(m => matchCard(m, type, true)).join("") : `<div class="card muted small">No close matches yet.</div>`}
+      <div class="card" style="margin-top:18px">${editing ? editForm() : details()}</div></div>`;
+    $("#ed")?.addEventListener("click", () => { editing = true; draw(); });
+    $("#cx")?.addEventListener("click", () => { editing = false; draw(); });
+    $("#cl")?.addEventListener("click", async () => {
+      if (!(await confirmModal({ title: "Close this report?", message: "We'll stop searching for matches. This can't be undone.", confirmLabel: "Close report", danger: true }))) return;
+      const { error } = await sb.from(table).update({ status: "closed" }).eq("id", id);
+      if (error) return toast("Couldn't close report.", "bad"); toast("Report closed.", "ok"); render();
+    });
+    $("#ef")?.addEventListener("submit", async e => {
+      e.preventDefault(); clearFieldErrors(root);
+      const form = e.target, f = Object.fromEntries(new FormData(form)), b = $("#ef .btn-primary");
+      Object.keys(f).forEach(k => f[k] = f[k].trim() || null);
+      if (!f.item_name) { showFieldError($("[name=item_name]", form), "Item name is required."); return; }
+      setBusy(b, true, "Saving…");
+      const { error } = await sb.from(table).update(f).eq("id", id);
+      if (error) { setBusy(b, false); return toast("Couldn't save changes.", "bad"); }
+      toast("Changes saved.", "ok"); render();
+    });
+  }
+  draw();
+}
+route(/^\/report\/(lost|found)\/([0-9a-f-]{36})$/, ReportView, true);
+
+/* =====================================================================
+   MODULE: boot
+   ===================================================================== */
+document.addEventListener("click", e => { const b = e.target.closest("[data-soon]"); if (b && !b.closest(".channels-quiet")) comingSoon(b.dataset.soon); });
+(async function boot() {
+  const q = new URLSearchParams(location.search);
+  const cameFromLink = q.has("code") || q.has("token_hash") || /access_token=/.test(location.hash);
+  let linkErrorHandled = false;
+  if (q.get("error_description")) {
+    linkErrorHandled = true;
+    setTimeout(() => toast(q.get("error_description").replace(/\+/g, " "), "bad"), 300);
+  }
+  if (sb) {
+    if (q.has("token_hash") && q.get("type")) {
+      const { error } = await sb.auth.verifyOtp({ token_hash: q.get("token_hash"), type: q.get("type") });
+      if (error) {
+        linkErrorHandled = true;
+        setTimeout(() => toast("Verification link expired or invalid.", "bad"), 300);
+      }
+    }
+    const { data, error: sessionErr } = await sb.auth.getSession(); // also completes the magic-link (PKCE) exchange
+    if (sessionErr && cameFromLink && !linkErrorHandled) {
+      linkErrorHandled = true;
+      setTimeout(() => toast("Verification link couldn't complete in this browser. Enter the 6-digit code from your email.", "warn"), 300);
+    }
+    app.user = data?.session?.user ?? null;
+    sb.auth.onAuthStateChange((_ev, session) => { app.user = session?.user ?? null; renderNav(); });
+  }
+  if (q.has("code") || q.has("token_hash") || q.has("type") || q.has("error_description")) {
+    history.replaceState(null, "", location.pathname + (location.hash.startsWith("#/") ? location.hash : ""));
+  }
+  if (location.pathname !== "/" && location.pathname !== "/index.html" && !location.hash) {
+    const cleanPath = location.pathname.replace(/\/+$/, "") || "/";
+    history.replaceState(null, "", "/#" + cleanPath);
+  }
+  renderNav();
+  window.addEventListener("hashchange", render);
+  if (cameFromLink && isVerifiedUser(app.user)) {
+    const next = localStorage.getItem("lf_next") || sessionStorage.getItem("lf_next");
+    localStorage.removeItem("lf_next"); sessionStorage.removeItem("lf_next"); toast("Email verified. Welcome!", "ok");
+    location.hash = next && !next.startsWith("#/auth") ? next : "#/dashboard";
+  } else if (cameFromLink && !isVerifiedUser(app.user) && !linkErrorHandled) {
+    setTimeout(() => toast("Verification link expired or opened in a different browser. Enter your 6-digit code to sign in.", "warn"), 300);
+    if (!location.hash) location.hash = "#/auth";
+  }
+  render();
+})();
+</script>
+</body>
+</html>

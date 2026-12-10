@@ -1,0 +1,16 @@
+{
+  "name": "lost-and-found-web-application",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Private, calm lost-and-found matching web app backed by Supabase and deployed on Vercel.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "preview": "node scripts/dev.mjs --preview",
+    "check": "node scripts/check.mjs"
+  }
+}

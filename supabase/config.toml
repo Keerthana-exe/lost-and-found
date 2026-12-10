@@ -1,0 +1,51 @@
+# Functions verify the user's JWT themselves (requireUser) so they work with both legacy and new signing keys.
+[functions.analyze-photo]
+verify_jwt = false
+
+[functions.process-report]
+verify_jwt = false
+
+[functions.recovery]
+verify_jwt = false
+
+# Public pre-auth rate-limit guard (uses real client IP + hashed email in Postgres)
+[functions.auth-guard]
+verify_jwt = false
+
+[auth]
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://127.0.0.1:3000", "http://localhost:5173", "http://localhost:8080"]
+enable_signup = true
+
+[auth.rate_limit]
+# Requires a custom SMTP provider in production (Supabase's default mailer is capped at 2 emails/hour).
+email_sent = 60
+sign_in_sign_ups = 30
+token_verifications = 30
+
+[auth.email]
+enabled = true
+enable_confirmations = true
+double_confirm_changes = true
+otp_length = 6
+otp_expiry = 3600
+max_frequency = "30s"
+
+# Production SMTP via Resend (free tier: 100 emails/day, 3,000/month).
+# Note: onboarding@resend.dev can only deliver to your own Resend account email until you verify a domain in Resend.
+[auth.email.smtp]
+enabled = true
+host = "smtp.resend.com"
+port = 465
+user = "resend"
+pass = "env(RESEND_API_KEY)"
+admin_email = "onboarding@resend.dev"
+sender_name = "LOST & FOUND"
+
+[auth.email.template.confirmation]
+subject = "Confirm your email — LOST & FOUND"
+content_path = "./supabase/templates/confirm_email.html"
+
+[auth.email.template.magic_link]
+subject = "Confirm your email — LOST & FOUND"
+content_path = "./supabase/templates/confirm_email.html"
